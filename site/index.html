@@ -3,20 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Tether — Local-First PC Controller &amp; Streaming</title>
+    <title>Tether — Local LAN PC Controller &amp; Streaming</title>
     <meta
       name="description"
-      content="Turn any phone into a low-latency Xbox 360 or DualShock 4 controller for Windows games. Zero accounts, zero cloud relay on LAN, built in Rust."
+      content="Turn any phone into a low-latency Xbox 360 or DualShock 4 controller for Windows games over local Wi-Fi or hotspot. Zero accounts, zero cloud relay, built in Rust."
     />
-    <meta property="og:title" content="Tether — Privacy-First Phone Controller for PC Games" />
+    <meta property="og:title" content="Tether — Privacy-First LAN Controller for PC Games" />
     <meta
       property="og:description"
-      content="Native ~13 MB Windows host built in Rust, Android APK with Wi-Fi auto-discovery, and browser controller."
+      content="Native Windows host built in Rust + Android APK with Wi-Fi auto-discovery, QR pairing, and hardware screen streaming."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://tetherio.pages.dev/" />
     <meta property="og:image" content="https://tetherio.pages.dev/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Anton&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -26,59 +32,62 @@
         <span>Tether</span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="./play/">Play</a>
-        <a href="./host/">Remote Host</a>
         <a href="#downloads">Downloads</a>
-        <a href="./privacy">Policy</a>
+        <a href="#how-it-works">Setup</a>
+        <a href="./privacy.html">Privacy</a>
         <a href="https://github.com/FTS18/Tether">GitHub</a>
       </nav>
     </header>
 
     <main>
       <section class="hero container">
-        <p class="eyebrow">Open-Source · Rust + Tauri v2 · Zero Accounts</p>
-        <h1>Play PC games from any phone — without giving up your privacy.</h1>
+        <p class="eyebrow">Open-Source · Pure LAN · Rust + Tauri v2 · Zero Accounts</p>
+        <h1>Play PC games from any phone — 100% local, zero cloud lag.</h1>
         <p class="hero-copy">
-          Tether turns phones on your Wi-Fi into real virtual Xbox 360 or DualShock 4
-          controllers with optional hardware-accelerated screen streaming, WASAPI game audio,
-          and automatic per-game control labels.
+          Tether turns phones on your Wi-Fi or hotspot into real virtual Xbox 360 or DualShock 4
+          controllers with hardware-accelerated screen streaming, WASAPI game audio,
+          auto-detected per-game labels, and a built-in Keyboard Splitter.
         </p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#downloads">Download Host (.exe)</a>
-          <a class="btn btn-surface" href="./play/">Try Web Controller</a>
+          <a class="btn btn-primary" href="https://github.com/FTS18/Tether/releases/latest">
+            Download Windows Host (.exe)
+          </a>
+          <a class="btn btn-surface" href="https://github.com/FTS18/Tether/releases/latest">
+            Download Android APK
+          </a>
         </div>
       </section>
 
       <section id="downloads" class="section container">
         <div class="section-head">
           <h2>Downloads</h2>
-          <p>Download the latest Windows installer or Android APK from GitHub Releases.</p>
+          <p>Latest Windows installer, portable executable, and Android APK on GitHub Releases.</p>
         </div>
         <div class="grid-3">
           <article class="card">
             <div class="card-top">
               <span class="tag">Windows 10/11</span>
-              <span class="meta">3.8 MiB</span>
+              <span class="meta">Portable / NSIS</span>
             </div>
             <h3>Tether Desktop Host</h3>
             <p>
-              Native Rust + WebView2 tray app. Auto-creates virtual controllers via ViGEmBus,
-              manages multi-IP TLS, and streams via NVENC or x264.
+              Native Rust + WebView2 tray app. Auto-creates virtual Xbox 360 / DS4 pads via
+              ViGEmBus, splits a second USB keyboard, and streams via NVENC or x264.
             </p>
             <a class="btn btn-primary btn-full" href="https://github.com/FTS18/Tether/releases/latest">
-              Download Installer (.exe)
+              Download for Windows (.exe)
             </a>
           </article>
 
           <article class="card">
             <div class="card-top">
               <span class="tag">Android 7+</span>
-              <span class="meta">~4.5 MB</span>
+              <span class="meta">APK</span>
             </div>
             <h3>Tether Android APK</h3>
             <p>
-              Fullscreen landscape gamepad with Wi-Fi auto-discovery (UDP), deep-link QR
-              pairing, haptic rumble, and live hot-reload without reinstalling.
+              Notch-aware fullscreen landscape gamepad with Wi-Fi auto-discovery (UDP),
+              <code>tether://pair</code> QR pairing, haptic rumble, LOQ Trackpad, and DS4 gyro.
             </p>
             <a class="btn btn-surface btn-full" href="https://github.com/FTS18/Tether/releases/latest">
               Download APK
@@ -88,15 +97,15 @@
           <article class="card">
             <div class="card-top">
               <span class="tag">iOS / Browser</span>
-              <span class="meta">No install</span>
+              <span class="meta">Served by PC</span>
             </div>
-            <h3>Web Controller (PWA)</h3>
+            <h3>Local LAN Web Pad</h3>
             <p>
-              Launch Tether Host on your PC, scan the QR code from Safari or Chrome, and
-              tap Add to Home Screen for a fullscreen mobile gamepad.
+              No app needed on iPhone or a guest laptop — just scan the local
+              <code>https://&lt;pc-ip&gt;:8765/play</code> QR shown inside <code>Tether.exe</code>.
             </p>
-            <a class="btn btn-surface btn-full" href="./play/">
-              Open Web Controller
+            <a class="btn btn-surface btn-full" href="#how-it-works">
+              How to Connect
             </a>
           </article>
         </div>
@@ -104,37 +113,32 @@
 
       <section id="how-it-works" class="section container">
         <div class="section-head">
-          <h2>How this site connects to your laptop</h2>
-          <p>
-            Public HTTPS websites cannot connect to unsigned <code>http://192.168.x.x</code>
-            addresses directly. Tether handles this cleanly with three modes:
-          </p>
+          <h2>How to play in 30 seconds</h2>
+          <p>For the lowest latency (1–3 ms), connect your laptop to your phone's hotspot or 5 GHz Wi-Fi.</p>
         </div>
         <div class="grid-3">
           <article class="card card-subtle">
-            <span class="step">01 · APK Deep-Link (LAN)</span>
-            <h3>Instant 1-Tap Pairing</h3>
+            <span class="step">01 · Install Host</span>
+            <h3>Launch Tether.exe</h3>
             <p>
-              Scan the <code>tether://pair</code> QR inside the Android APK or tap
-              <strong>Find Host PCs on Wi-Fi</strong>. Zero browser warnings and zero cloud traffic.
+              Run <code>Tether.exe</code> on Windows (with ViGEmBus installed). It generates a
+              local multi-IP TLS cert and shows a pairing QR immediately.
             </p>
           </article>
           <article class="card card-subtle">
-            <span class="step">02 · Host Direct URL (PWA)</span>
-            <h3>Offline Browser Mode</h3>
+            <span class="step">02 · Pair on Wi-Fi</span>
+            <h3>Open APK or Scan QR</h3>
             <p>
-              Open the laptop's local <code>https://&lt;ip&gt;:8765/play</code> QR directly on
-              iOS or Android. Served straight from your PC on your home router.
+              Open the Android APK and tap <strong>Find Host PCs on Wi-Fi</strong>, or scan the
+              <strong>APK Link</strong> / <strong>LAN URL</strong> QR code on your PC screen.
             </p>
           </article>
           <article class="card card-subtle">
-            <span class="step">03 · Public Web Relay (LAN + WAN)</span>
-            <h3>Play &amp; Manage From Anywhere</h3>
+            <span class="step">03 · Play</span>
+            <h3>Auto-Matched Controls</h3>
             <p>
-              Scan the <strong>Public Web</strong> QR from <code>Tether.exe</code> to open
-              <a href="./play/" style="color: var(--accent-primary);">/play/</a> or
-              <a href="./host/" style="color: var(--accent-primary);">/host/</a> via Cloudflare
-              Durable Objects SQLite with per-room token auth.
+              Focus any game — Tether automatically selects the matching Xbox 360 or DS4 layout
+              and labels directly on your phone.
             </p>
           </article>
         </div>
@@ -146,9 +150,8 @@
             <p class="eyebrow">Privacy Promise</p>
             <h2>Your screen never leaves your network.</h2>
             <p class="hero-copy">
-              No logins. No analytics. No background cloud relay on LAN. Windows OCR runs
-              locally on your GPU/CPU, PCGamingWiki lookups are opt-out, and your local TLS
-              root key never leaves your PC.
+              No logins. No analytics. No cloud relay server. Screen frames, audio, inputs, and
+              local TLS keys stay strictly on your own PC and Wi-Fi network.
             </p>
           </div>
           <a class="btn btn-surface" href="./privacy.html">Read Privacy Policy</a>

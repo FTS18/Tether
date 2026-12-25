@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Keyboard, RefreshCw, ShieldAlert, Unlock } from "lucide-react";
+import { Download, Keyboard, RefreshCw, ShieldAlert, Unlock } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -23,6 +23,7 @@ interface KeyboardAssignment {
 interface SplitterStatus {
   mode: string;
   blockingAvailable: boolean;
+  blockingActive: boolean;
   panicHotkey: string;
   identifyArmed: boolean;
   lastIdentifiedId: string | null;
@@ -49,6 +50,8 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
   const [selectedSlot, setSelectedSlot] = useState(2);
   const [selectedType, setSelectedType] = useState<ControllerType>("xbox360");
   const [busy, setBusy] = useState(false);
+  const [installNotice, setInstallNotice] = useState<string | null>(null);
+  const [confirmInstall, setConfirmInstall] = useState(false);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -71,10 +74,12 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
   }, [loadStatus]);
 
   useEffect(() => {
-    if (!status?.identifyArmed) return;
-    const timer = window.setInterval(() => void loadStatus(), 600);
+    const hasAssignments = (status?.assignments.length ?? 0) > 0;
+    if (!status?.identifyArmed && !hasAssignments) return;
+    const intervalMs = status?.identifyArmed ? 500 : 1200;
+    const timer = window.setInterval(() => void loadStatus(), intervalMs);
     return () => window.clearInterval(timer);
-  }, [status?.identifyArmed, loadStatus]);
+  }, [status?.identifyArmed, status?.assignments.length, loadStatus]);
 
   const handleIdentify = async () => {
     setBusy(true);
@@ -138,6 +143,48 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
     }
   };
 
+  const handleInstallInterception = async () => {
+    if (!confirmInstall) {
+      setConfirmInstall(true);
+      return;
+    }
+    setConfirmInstall(false);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/keyboard-splitter/install-interception", { method: "POST" });
+      const data = (await res.json()) as { ok?: boolean; message?: string };
+      if (!res.ok || data.ok === false) {
+        onError(data.message ?? "Could not launch Interception setup.");
+        return;
+      }
+      setInstallNotice(
+        data.message ??
+          "Approve the Admin prompt to install Interception, then reboot Windows once.",
+      );
+    } catch {
+      onError("Could not launch Interception setup.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUninstallInterception = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/keyboard-splitter/uninstall-interception", { method: "POST" });
+      const data = (await res.json()) as { ok?: boolean; message?: string };
+      if (!res.ok || data.ok === false) {
+        onError(data.message ?? "Could not launch Interception uninstaller.");
+        return;
+      }
+      setInstallNotice(data.message ?? "Approve the Admin prompt to remove Interception, then reboot.");
+    } catch {
+      onError("Could not launch Interception uninstaller.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Card className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -149,14 +196,18 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
           <Badge tone="warning">Beta</Badge>
         </div>
         <div className="flex items-center gap-1.5">
-          <Badge tone={status?.blockingAvailable ? "success" : "neutral"}>
-            {status?.blockingAvailable ? "Interception Ready" : "Raw Input Only"}
+          <Badge tone={status?.blockingActive ? "success" : "neutral"}>
+            {status?.blockingActive
+              ? "Blocking Active"
+              : status?.blockingAvailable
+                ? "DLL Found · Reboot"
+                : "Raw Input Only"}
           </Badge>
           <button
             type="button"
             onClick={() => void loadStatus()}
             aria-label="Refresh keyboards"
-            className="rounded-lg border border-(--border-subtle) bg-(--bg-elevated) p-1.5 text-(--text-secondary) hover:text-(--text-primary)"
+            className="rounded-[2px] border border-(--border-subtle) bg-(--bg-elevated) p-1.5 text-(--text-secondary) hover:text-(--text-primary)"
           >
             <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
@@ -172,23 +223,85 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
         .
       </p>
 
-      {!status?.blockingAvailable ? (
-        <div className="flex items-start gap-2 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2 text-[11px] text-(--text-muted)">
-          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--accent-amber)" strokeWidth={1.5} />
-          <span>
-            Raw Input reads keyboards separately in the background, but does not block raw OS keys.
-            For full same-keys blocking (like reWASD), install the optional Interception driver
-            separately — note that EAC/Vanguard/BattlEye anti-cheat games may reject it.
-          </span>
+      {!status?.blockingActive ? (
+        <div className="space-y-2 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2.5 text-[11px] text-(--text-muted)">
+          <div className="flex items-start gap-2">
+            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-(--text-primary)" strokeWidth={1.5} />
+            <span>
+              {status?.blockingAvailable ? (
+                <>
+                  <span className="font-mono text-(--text-primary)">interception.dll</span> found,
+                  but the kernel driver isn&apos;t active yet. Finish{" "}
+                  <span className="font-mono text-(--text-primary)">install-interception.exe /install</span>{" "}
+                  as Admin and reboot Windows to enable true raw-key blocking.
+                </>
+              ) : (
+                <>
+                  Raw Input reads keyboards separately in the background, but does not block raw OS
+                  keys. For full same-keys blocking (like reWASD), install the optional{" "}
+                  <span className="font-mono text-(--text-primary)">Interception</span> kernel driver
+                  — requires Admin + reboot, and EAC/Vanguard/BattlEye anti-cheat games may reject it.
+                </>
+              )}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            {status?.blockingAvailable ? (
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleUninstallInterception()}
+              >
+                Uninstall Driver
+              </Button>
+            ) : (
+              <Button
+                variant={confirmInstall ? "danger" : "surface"}
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleInstallInterception()}
+              >
+                <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+                {confirmInstall
+                  ? "Confirm (Anti-Cheat Risk) · Install 1-Click"
+                  : "Install Blocking Driver (1-Click)"}
+              </Button>
+            )}
+            {confirmInstall ? (
+              <button
+                type="button"
+                onClick={() => setConfirmInstall(false)}
+                className="font-mono text-[10px] uppercase text-(--text-muted) hover:text-(--text-primary)"
+              >
+                Cancel
+              </button>
+            ) : null}
+          </div>
+          {installNotice ? (
+            <p className="font-mono text-[10px] text-(--text-secondary)">{installNotice}</p>
+          ) : null}
         </div>
-      ) : null}
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2 text-[11px] text-(--text-secondary)">
+          <span>Kernel blocking active — mapped keyboard raw OS keys are blocked.</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => void handleUninstallInterception()}
+          >
+            Uninstall Driver
+          </Button>
+        </div>
+      )}
 
       <div className="grid gap-2 sm:grid-cols-12">
         <select
           aria-label="Select physical keyboard"
           value={selectedDevice}
           onChange={(e) => setSelectedDevice(e.target.value)}
-          className="h-9 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-2.5 font-mono text-(length:--text-xs) text-(--text-primary) outline-none focus:border-(--accent-primary) sm:col-span-6"
+          className="h-9 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-2.5 font-mono text-(length:--text-xs) text-(--text-primary) outline-none focus:border-(--accent-primary) sm:col-span-6"
         >
           {(status?.devices ?? []).length === 0 ? (
             <option value="">No keyboards detected</option>
@@ -205,7 +318,7 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
           aria-label="Target player slot"
           value={selectedSlot}
           onChange={(e) => setSelectedSlot(Number(e.target.value))}
-          className="h-9 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-2 font-mono text-(length:--text-xs) text-(--text-primary) outline-none sm:col-span-2"
+          className="h-9 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-2 font-mono text-(length:--text-xs) text-(--text-primary) outline-none sm:col-span-2"
         >
           <option value={2}>P2</option>
           <option value={3}>P3</option>
@@ -216,7 +329,7 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
           aria-label="Virtual controller type"
           value={selectedType}
           onChange={(e) => setSelectedType(e.target.value as ControllerType)}
-          className="h-9 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-2 font-mono text-(length:--text-xs) text-(--text-primary) outline-none sm:col-span-4"
+          className="h-9 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-2 font-mono text-(length:--text-xs) text-(--text-primary) outline-none sm:col-span-4"
         >
           <option value="xbox360">Xbox 360</option>
           <option value="ds4">DualShock 4</option>
@@ -243,10 +356,11 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
           {status?.assignments.map((item) => (
             <div
               key={item.deviceId}
-              className="flex items-center justify-between gap-2 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-1.5 text-(length:--text-xs)"
+              className="flex min-w-0 items-center justify-between gap-2 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-1.5 text-(length:--text-xs)"
             >
-              <span className="truncate font-mono text-(--text-primary)">
-                P{item.slot} · {item.deviceName} ({item.controllerType === "ds4" ? "DS4" : "X360"})
+              <span className="min-w-0 truncate font-mono text-(--text-primary)">
+                P{item.slot} · {item.deviceName} ({item.controllerType === "ds4" ? "DS4" : "X360"}) ·{" "}
+                <span className="text-(--text-muted)">{item.seq} keys</span>
               </span>
               <button
                 type="button"
@@ -264,7 +378,7 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
         {KEYMAP_LEGEND.map(([keys, out]) => (
           <div
             key={keys}
-            className="flex items-center justify-between gap-1 rounded-[8px] bg-(--bg-well)/70 px-2 py-1 font-mono text-[10px]"
+            className="flex items-center justify-between gap-1 rounded-[2px] bg-(--bg-well)/70 px-2 py-1 font-mono text-[10px]"
           >
             <span className="text-(--accent-primary)">{keys}</span>
             <span className="text-(--text-muted)">{out}</span>

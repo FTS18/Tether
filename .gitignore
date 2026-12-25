@@ -3,27 +3,17 @@
 .env.local
 .env.*.local
 
-# Python
-server/.venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Node & Cloudflare Workers
+# Node
 client/node_modules/
 client/dist/
 client/.vite/
-dist-pages/
-signaling/node_modules/
-signaling/.wrangler/
 .wrangler/
 *.tsbuildinfo
 
 # Rust & compiled binaries
 desktop/src-tauri/target/
 *.exe
+*.dll
 *.apk
 *.msi
 diff.txt

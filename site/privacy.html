@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tether Privacy Policy</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Anton&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -13,48 +19,35 @@
         <span>Tether</span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="./">Home</a>
-        <a href="./play/">Web Controller</a>
+        <a href="./index.html">Home</a>
         <a href="https://github.com/FTS18/Tether/blob/main/SECURITY.md">Security</a>
       </nav>
     </header>
 
     <main class="container policy-doc">
-      <p class="eyebrow">Privacy Policy · Last updated 2026-12-25</p>
+      <p class="eyebrow">Privacy Policy · Last updated 2026-12-26</p>
       <h1>Local-first by design.</h1>
       <p class="hero-copy">
-        Tether runs directly on your own Windows PC and mobile devices. We do not require
-        accounts, run analytics SDKs, sell data, or relay your LAN screen over third-party servers.
+        Tether runs directly on your own Windows PC and mobile devices over your local Wi-Fi or
+        hotspot. There are no accounts, no analytics SDKs, and no cloud relay servers.
       </p>
 
       <section>
         <h2>1. Data staying on your PC</h2>
         <p>
-          Screen streaming frames, loopback game audio, virtual gamepad inputs, HUD prompt scans
-          (Windows WinRT OCR), user button bindings, and your TLS Root CA private key stay
-          strictly on your device and local Wi-Fi network.
+          Screen streaming frames, loopback game audio, virtual gamepad inputs, keyboard splitter
+          mappings, HUD prompt scans (Windows WinRT OCR), user button bindings, and your TLS Root
+          CA private key stay strictly on your device and local Wi-Fi network.
         </p>
       </section>
 
       <section>
         <h2>2. Optional outbound requests</h2>
         <p>
-          Only enabled features contact external services:
+          Only opt-in features contact external services:
           PCGamingWiki metadata lookup (disable via <code>AUTO_LOOKUP_ENABLED=false</code>),
           optional vision OCR if you supply your own API key (<code>VISION_API_PROVIDER</code>),
           and optional update manifest checks (<code>TETHER_UPDATE_FEED_URL</code>).
-        </p>
-      </section>
-
-      <section>
-        <h2>3. Public web relay (Durable Objects SQLite)</h2>
-        <p>
-          To allow playing at <code>/play/</code> and managing slots at <code>/host/</code> from
-          any network without TLS certificate prompts, <code>Tether.exe</code> registers an
-          authenticated room on Cloudflare Workers (<code>tether-signaling</code>). Only SHA-256
-          hashes of your random room tokens, host name, and a capped 50-event audit log are stored
-          in per-room SQLite and purged after 24 hours of inactivity. Set
-          <code>TETHER_REMOTE_ENABLED=false</code> for strictly offline LAN mode.
         </p>
       </section>
     </main>

@@ -20,8 +20,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "px-3 py-1.5 text-(length:--text-xs) rounded-[10px]",
-  md: "px-4 py-2 text-(length:--text-sm) rounded-[12px]",
+  sm: "px-3 py-1.5 text-(length:--text-xs) rounded-[2px]",
+  md: "px-4 py-2 text-(length:--text-sm) rounded-[2px]",
 };
 
 export function Button({

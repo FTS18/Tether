@@ -1,4 +1,5 @@
 pub mod devices;
+pub mod interception;
 pub mod keymap;
 
 use std::collections::HashMap;
@@ -22,6 +23,7 @@ use winapi::um::winuser::{
 
 use crate::domain::ControllerType;
 use crate::kbd_splitter::devices::{enumerate_keyboards, is_interception_available, KeyboardDeviceInfo};
+use crate::kbd_splitter::interception::{hwid_matches_device, try_spawn_interception_loop};
 use crate::kbd_splitter::keymap::KeyboardState;
 use crate::slots::SlotManager;
 
@@ -43,6 +45,7 @@ pub struct KeyboardAssignment {
 pub struct SplitterStatus {
     pub mode: String,
     pub blocking_available: bool,
+    pub blocking_active: bool,
     pub panic_hotkey: String,
     pub identify_armed: bool,
     pub last_identified_id: Option<String>,
@@ -63,7 +66,9 @@ pub struct KeyboardSplitterManager {
     inner: RwLock<SplitterInner>,
     slots: Arc<SlotManager>,
     started: AtomicBool,
+    stop_flag: Arc<AtomicBool>,
     blocking_available: bool,
+    blocking_active: AtomicBool,
 }
 
 static GLOBAL_MGR: OnceCell<Arc<KeyboardSplitterManager>> = OnceCell::new();
@@ -81,7 +86,9 @@ impl KeyboardSplitterManager {
             }),
             slots,
             started: AtomicBool::new(false),
+            stop_flag: Arc::new(AtomicBool::new(false)),
             blocking_available: is_interception_available(),
+            blocking_active: AtomicBool::new(false),
         });
         let _ = GLOBAL_MGR.set(Arc::clone(&mgr));
         mgr
@@ -91,6 +98,9 @@ impl KeyboardSplitterManager {
         if self.started.swap(true, Ordering::SeqCst) {
             return;
         }
+        let interception_ok =
+            try_spawn_interception_loop(Arc::clone(self), Arc::clone(&self.stop_flag));
+        self.blocking_active.store(interception_ok, Ordering::Relaxed);
         std::thread::Builder::new()
             .name("tether-rawinput".into())
             .spawn(move || unsafe { run_message_loop() })
@@ -99,15 +109,17 @@ impl KeyboardSplitterManager {
 
     pub fn status(&self) -> SplitterStatus {
         let devices = enumerate_keyboards();
+        let active = self.blocking_active.load(Ordering::Relaxed);
         if let Ok(mut g) = self.inner.write() {
             g.devices = devices.clone();
             return SplitterStatus {
-                mode: if self.blocking_available {
-                    "raw_input+interception_detected".to_string()
+                mode: if active {
+                    "interception_blocking".to_string()
                 } else {
                     "raw_input".to_string()
                 },
                 blocking_available: self.blocking_available,
+                blocking_active: active,
                 panic_hotkey: PANIC_HOTKEY_LABEL.to_string(),
                 identify_armed: g.identify_armed,
                 last_identified_id: g.last_identified_id.clone(),
@@ -118,6 +130,7 @@ impl KeyboardSplitterManager {
         SplitterStatus {
             mode: "raw_input".to_string(),
             blocking_available: self.blocking_available,
+            blocking_active: active,
             panic_hotkey: PANIC_HOTKEY_LABEL.to_string(),
             identify_armed: false,
             last_identified_id: None,
@@ -147,14 +160,23 @@ impl KeyboardSplitterManager {
             .cloned()
             .ok_or_else(|| "Keyboard device not found. Click Refresh and try again.".to_string())?;
 
-        // Remove any previous assignment bound to this keyboard handle.
+        // Evict any prior assignment on this keyboard handle OR already occupying the target slot.
         self.unassign_handle(dev.raw_handle);
+        let evicted_handle = self.inner.read().ok().and_then(|g| {
+            g.assignments
+                .iter()
+                .find(|(_, a)| a.slot == slot)
+                .map(|(h, _)| *h)
+        });
+        if let Some(h) = evicted_handle {
+            self.unassign_handle(h);
+        }
 
         let client_id = format!("kbd-{}", dev.raw_handle);
         let profile_id = if controller_type == ControllerType::Ds4 {
-            "ds4_standard"
+            "ds4-standard"
         } else {
-            "xbox_standard"
+            "xbox-standard"
         };
         let claimed = self.slots.claim_slot(
             &client_id,
@@ -183,18 +205,52 @@ impl KeyboardSplitterManager {
     }
 
     pub fn unassign_device(&self, device_id: &str) {
-        let handle = self
-            .inner
-            .read()
-            .ok()
-            .and_then(|g| {
-                g.assignments
-                    .iter()
-                    .find(|(_, a)| a.device_id == device_id)
-                    .map(|(h, _)| *h)
-            });
+        let handle = self.inner.read().ok().and_then(|g| {
+            g.assignments
+                .iter()
+                .find(|(_, a)| a.device_id == device_id)
+                .map(|(h, _)| *h)
+        });
         if let Some(h) = handle {
             self.unassign_handle(h);
+        }
+    }
+
+    /// Keeps splitter assignments synced when a seat is released from Controller Seats.
+    pub fn on_slot_released(&self, slot: u8) {
+        if let Ok(mut g) = self.inner.write() {
+            let handles: Vec<usize> = g
+                .assignments
+                .iter()
+                .filter(|(_, a)| a.slot == slot)
+                .map(|(h, _)| *h)
+                .collect();
+            for h in handles {
+                g.states.remove(&h);
+                g.assignments.remove(&h);
+            }
+        }
+    }
+
+    pub fn on_slots_swapped(&self, slot_a: u8, slot_b: u8) {
+        if let Ok(mut g) = self.inner.write() {
+            for a in g.assignments.values_mut() {
+                if a.slot == slot_a {
+                    a.slot = slot_b;
+                } else if a.slot == slot_b {
+                    a.slot = slot_a;
+                }
+            }
+        }
+    }
+
+    pub fn on_slot_type_changed(&self, slot: u8, controller_type: ControllerType) {
+        if let Ok(mut g) = self.inner.write() {
+            for a in g.assignments.values_mut() {
+                if a.slot == slot {
+                    a.controller_type = controller_type;
+                }
+            }
         }
     }
 
@@ -209,6 +265,7 @@ impl KeyboardSplitterManager {
     }
 
     pub fn unlock_all(&self) {
+        self.stop_flag.store(false, Ordering::Relaxed);
         let released: Vec<u8> = if let Ok(mut g) = self.inner.write() {
             g.identify_armed = false;
             g.states.clear();
@@ -220,10 +277,46 @@ impl KeyboardSplitterManager {
         for slot in released {
             let _ = self.slots.release_slot(slot);
         }
-        warn!("Keyboard splitter panic unlock released all mapped keyboards");
+        warn!("Keyboard splitter released all mapped keyboards");
+    }
+
+    pub fn shutdown(&self) {
+        self.stop_flag.store(true, Ordering::Relaxed);
+        self.unlock_all();
+    }
+
+    /// Processes a stroke from the optional Interception kernel loop.
+    /// Returns `true` when the stroke belongs to a mapped keyboard and should be blocked from OS.
+    pub fn handle_interception_key(&self, hwid: &str, vk: u16, down: bool) -> bool {
+        let panic = if let Ok(mut g) = self.inner.write() {
+            g.global_keys.set_key(vk, down);
+            g.global_keys.is_panic_combo()
+        } else {
+            false
+        };
+        if panic {
+            self.unlock_all();
+            return false;
+        }
+
+        let matched_handle = self.inner.read().ok().and_then(|g| {
+            g.assignments
+                .iter()
+                .find(|(_, a)| hwid_matches_device(&a.device_id, hwid))
+                .map(|(h, _)| *h)
+        });
+        let Some(handle) = matched_handle else {
+            return false;
+        };
+
+        self.emit_for_handle(handle, vk, down);
+        true
     }
 
     fn handle_raw_key(&self, handle: usize, vk: u16, down: bool) {
+        if vk == 0 || vk == 0xFF {
+            return;
+        }
         let panic = if let Ok(mut g) = self.inner.write() {
             g.global_keys.set_key(vk, down);
             g.global_keys.is_panic_combo()
@@ -235,10 +328,7 @@ impl KeyboardSplitterManager {
             return;
         }
 
-        let maybe_emit = {
-            let Ok(mut g) = self.inner.write() else {
-                return;
-            };
+        if let Ok(mut g) = self.inner.write() {
             if g.identify_armed && down {
                 if let Some(dev) = g.devices.iter().find(|d| d.raw_handle == handle) {
                     g.last_identified_id = Some(dev.id.clone());
@@ -251,6 +341,20 @@ impl KeyboardSplitterManager {
                     }
                 }
             }
+        }
+
+        // When Interception blocking is active, input emission happens there to avoid duplicate seq.
+        if self.blocking_active.load(Ordering::Relaxed) {
+            return;
+        }
+        self.emit_for_handle(handle, vk, down);
+    }
+
+    fn emit_for_handle(&self, handle: usize, vk: u16, down: bool) {
+        let maybe_emit = {
+            let Ok(mut g) = self.inner.write() else {
+                return;
+            };
             if !g.assignments.contains_key(&handle) {
                 return;
             }
@@ -308,7 +412,8 @@ unsafe extern "system" fn wnd_proc(
                 }
             }
         }
-        return 0;
+        // Per Win32 docs, WM_INPUT must still pass to DefWindowProcW for OS buffer cleanup.
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
     }
     DefWindowProcW(hwnd, msg, wparam, lparam)
 }
@@ -348,8 +453,8 @@ unsafe fn run_message_loop() {
     }
 
     let rid = RAWINPUTDEVICE {
-        usUsagePage: 0x01, // Generic Desktop Controls
-        usUsage: 0x06,     // Keyboard
+        usUsagePage: 0x01,
+        usUsage: 0x06,
         dwFlags: RIDEV_INPUTSINK,
         hwndTarget: hwnd,
     };

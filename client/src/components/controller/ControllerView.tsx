@@ -188,6 +188,7 @@ export function ControllerView({ onOpenHost }: ControllerViewProps) {
         showMacros={prefs.showMacros}
         showHud={prefs.showHud}
         promptTheme={prefs.promptTheme}
+        colorScheme={prefs.colorScheme}
         audioEnabled={prefs.audioEnabled}
         audioError={audio.error}
         editingLayout={editor.editing}
@@ -240,6 +241,7 @@ export function ControllerView({ onOpenHost }: ControllerViewProps) {
         onToggleMacros={prefs.toggleMacros}
         onToggleHud={prefs.toggleHud}
         onChangePromptTheme={prefs.setPromptTheme}
+        onChangeColorScheme={prefs.setColorScheme}
         onToggleAudio={prefs.toggleAudio}
         onToggleEditLayout={() => {
           editor.setEditing((prev) => !prev);

@@ -28,7 +28,7 @@ export function ActiveGameBar({ active, profiles, onError }: ActiveGameBarProps)
   return (
     <Card className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-(--border-subtle) bg-(--bg-well) text-(--accent-primary)">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[2px] border border-(--border-subtle) bg-(--bg-well) text-(--accent-primary)">
           <AppWindow className="h-5 w-5" strokeWidth={1.5} />
         </div>
         <div className="min-w-0 space-y-1">
@@ -70,7 +70,7 @@ export function ActiveGameBar({ active, profiles, onError }: ActiveGameBarProps)
               controllerType: selected?.controllerType,
             });
           }}
-          className="rounded-[10px] border border-(--border-strong) bg-(--bg-well) px-3 py-1.5 text-(length:--text-xs) text-(--text-primary) focus-visible:outline-2 focus-visible:outline-(--accent-primary)"
+          className="rounded-[2px] border border-(--border-strong) bg-(--bg-well) px-3 py-1.5 text-(length:--text-xs) text-(--text-primary) focus-visible:outline-2 focus-visible:outline-(--accent-primary)"
         >
           {profiles.map((profile) => (
             <option key={profile.id} value={profile.id}>

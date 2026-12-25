@@ -69,8 +69,6 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
       - name: Build web bundle and sync Capacitor
         working-directory: client
-        env:
-          CAP_SERVER_URL: https://tetherio.pages.dev/play
         run: |
           npm ci --no-audit --no-fund
           npm run build

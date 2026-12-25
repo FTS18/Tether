@@ -57,7 +57,7 @@ export function SystemSetupCard({ onError }: SystemSetupCardProps) {
       const data = await requestJson("/api/system/checks", systemChecksSchema);
       setReport(data);
     } catch {
-      // Older Python server without /api/system/checks stays hidden gracefully.
+      // Ignore if host is restarting or offline.
       setReport(null);
     }
   }, []);
@@ -128,7 +128,7 @@ export function SystemSetupCard({ onError }: SystemSetupCardProps) {
           return (
             <li
               key={item.id}
-              className="flex items-center justify-between gap-2 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2"
+              className="flex items-center justify-between gap-2 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2"
             >
               <div className="flex min-w-0 items-center gap-2">
                 {item.status === "ok" ? (

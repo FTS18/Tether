@@ -46,9 +46,6 @@ pub struct Settings {
     pub openai_api_key: String,
     pub ollama_url: String,
     pub ollama_model: String,
-    pub remote_enabled: bool,
-    pub signaling_url: String,
-    pub public_site_url: String,
     pub vite_dev_url: Option<String>,
 }
 
@@ -114,16 +111,6 @@ impl Settings {
             openai_api_key: env_str("TETHER_OPENAI_API_KEY", ""),
             ollama_url: env_str("TETHER_OLLAMA_URL", "http://127.0.0.1:11434"),
             ollama_model: env_str("TETHER_OLLAMA_MODEL", "llava"),
-            remote_enabled: env_bool("TETHER_REMOTE_ENABLED", false),
-            signaling_url: env_str(
-                "TETHER_SIGNALING_URL",
-                "https://tether-signaling.dubeyananay.workers.dev",
-            )
-            .trim_end_matches('/')
-            .to_string(),
-            public_site_url: env_str("TETHER_PUBLIC_SITE_URL", "https://tetherio.pages.dev")
-                .trim_end_matches('/')
-                .to_string(),
             vite_dev_url: resolve_vite_dev_url(),
         }
     }

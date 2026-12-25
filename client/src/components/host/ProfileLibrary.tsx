@@ -99,13 +99,13 @@ export function ProfileLibrary({
             onChange={(e) => setPattern(e.target.value)}
             placeholder={suggestedProcess || "e.g. WWE2K25_x64.exe"}
             aria-label="Process or window title pattern"
-            className="rounded-[10px] border border-(--border-strong) bg-(--bg-well) px-3 py-2 font-mono text-(length:--text-xs) text-(--text-primary) placeholder:text-(--text-muted) sm:col-span-5"
+            className="rounded-[2px] border border-(--border-strong) bg-(--bg-well) px-3 py-2 font-mono text-(length:--text-xs) text-(--text-primary) placeholder:text-(--text-muted) sm:col-span-5"
           />
           <select
             aria-label="Profile for rule"
             value={profileId}
             onChange={(e) => setProfileId(e.target.value)}
-            className="rounded-[10px] border border-(--border-strong) bg-(--bg-well) px-3 py-2 text-(length:--text-xs) text-(--text-primary) sm:col-span-3"
+            className="rounded-[2px] border border-(--border-strong) bg-(--bg-well) px-3 py-2 text-(length:--text-xs) text-(--text-primary) sm:col-span-3"
           >
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>
@@ -117,7 +117,7 @@ export function ProfileLibrary({
             aria-label="Controller type for rule"
             value={controllerType}
             onChange={(e) => setControllerType(e.target.value as ControllerType)}
-            className="rounded-[10px] border border-(--border-strong) bg-(--bg-well) px-3 py-2 text-(length:--text-xs) text-(--text-primary) sm:col-span-2"
+            className="rounded-[2px] border border-(--border-strong) bg-(--bg-well) px-3 py-2 text-(length:--text-xs) text-(--text-primary) sm:col-span-2"
           >
             <option value="xbox360">Xbox 360</option>
             <option value="ds4">DS4</option>
@@ -143,7 +143,7 @@ export function ProfileLibrary({
           {bindings.map((binding) => (
             <li
               key={binding.id}
-              className="flex items-center justify-between gap-2 rounded-[12px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2"
+              className="flex items-center justify-between gap-2 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2"
             >
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <code className="truncate font-mono text-(length:--text-xs) text-(--text-primary)">
@@ -173,7 +173,7 @@ export function ProfileLibrary({
           {profiles.map((preset) => (
             <div
               key={preset.id}
-              className="flex items-center gap-2 rounded-full border border-(--border-subtle) bg-(--bg-well) px-3 py-1.5 text-(length:--text-xs) text-(--text-secondary)"
+              className="flex items-center gap-2 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-1.5 text-(length:--text-xs) text-(--text-secondary)"
             >
               <span className="font-medium text-(--text-primary)">{preset.name}</span>
               <span className="font-mono text-(--text-muted)">

@@ -3,7 +3,6 @@ pub mod routes_core;
 pub mod routes_kbd;
 pub mod routes_stream;
 pub mod routes_system;
-pub mod routes_webrtc;
 pub mod state;
 pub mod vite_proxy;
 pub mod ws_ctrl;
@@ -90,7 +89,6 @@ fn build_router(state: Arc<AppState>) -> Router {
         .merge(routes_kbd::router())
         .merge(routes_stream::router())
         .merge(routes_system::router())
-        .merge(routes_webrtc::router())
         .merge(ws_ctrl::router())
         .fallback(serve_spa)
         .layer(axum::middleware::map_response(add_pna_header))

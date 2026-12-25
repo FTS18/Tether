@@ -191,6 +191,7 @@ export const audioStatusSchema = z.object({
 
 export const hostStateSchema = z.object({
   type: z.literal("host_state"),
+  version: z.string().optional(),
   buildId: z.string().optional(),
   port: z.number(),
   scheme: z.enum(["http", "https"]).optional(),
@@ -198,17 +199,6 @@ export const hostStateSchema = z.object({
   pairUrl: z.string(),
   deepLink: z.string().optional(),
   roomCode: z.string().optional(),
-  remote: z
-    .object({
-      enabled: z.boolean(),
-      connected: z.boolean(),
-      signalingUrl: z.string(),
-      roomCode: z.string(),
-      playUrl: z.string(),
-      hostUrl: z.string(),
-      lastError: z.string().nullable(),
-    })
-    .optional(),
   pinEnabled: z.boolean().default(false),
   driver: z.object({
     kind: driverKindSchema,

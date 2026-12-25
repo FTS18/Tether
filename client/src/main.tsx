@@ -8,11 +8,20 @@ if (!rootEl) {
   throw new Error("Root container element #root is missing.");
 }
 
-if (
-  "serviceWorker" in navigator &&
-  window.isSecureContext &&
-  import.meta.env.VITE_HOSTED_WEB !== "1"
-) {
+// Apply saved theme attributes before first paint so B&W + pixel defaults never flash.
+try {
+  const savedScheme = window.localStorage.getItem("tether.color_scheme");
+  const scheme = savedScheme === "light" ? "light" : "dark";
+  document.documentElement.dataset.colorScheme = scheme;
+  const savedPrompt = window.localStorage.getItem("tether.prompt_theme");
+  const prompt = savedPrompt === "pixel" || savedPrompt === "minimal" ? savedPrompt : "modern";
+  document.documentElement.dataset.promptTheme = prompt;
+} catch {
+  document.documentElement.dataset.colorScheme = "dark";
+  document.documentElement.dataset.promptTheme = "modern";
+}
+
+if ("serviceWorker" in navigator && window.isSecureContext) {
   window.addEventListener("load", () => {
     void navigator.serviceWorker
       .register(`${import.meta.env.BASE_URL}sw.js`)

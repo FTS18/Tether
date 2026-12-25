@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   client:
-    name: Client & Hosted Site
+    name: Client Build & Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -29,18 +29,6 @@ jobs:
       - run: npm --prefix client run lint
       - run: npm --prefix client test
       - run: npm --prefix client run build
-      - run: node scripts/build-pages.mjs
-
-  signaling:
-    name: Signaling Worker Typecheck
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - working-directory: signaling
-        run: npm install --no-audit --no-fund && npx tsc --noEmit
 
   rust-host:
     name: Rust Desktop Host (Windows)

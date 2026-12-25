@@ -147,6 +147,9 @@ async fn update_slot(
         body.color.as_deref(),
     ) {
         Ok(updated) => {
+            if let Some(ct) = body.controller_type {
+                state.kbd_splitter.on_slot_type_changed(slot, ct);
+            }
             state.notify_state_change(true).await;
             (StatusCode::OK, Json(json!({ "slot": updated })))
         }
@@ -170,6 +173,7 @@ async fn swap_slots(
 ) -> impl IntoResponse {
     match state.slot_manager.swap_slots(body.slot_a, body.slot_b) {
         Ok(slots) => {
+            state.kbd_splitter.on_slots_swapped(body.slot_a, body.slot_b);
             state.notify_state_change(true).await;
             (StatusCode::OK, Json(json!({ "slots": slots })))
         }
@@ -186,6 +190,7 @@ async fn release_slot(
 ) -> impl IntoResponse {
     match state.slot_manager.release_slot(slot) {
         Ok(released) => {
+            state.kbd_splitter.on_slot_released(slot);
             state.notify_state_change(false).await;
             (StatusCode::OK, Json(json!({ "slot": released })))
         }

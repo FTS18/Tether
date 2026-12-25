@@ -20,6 +20,7 @@ import type {
 } from "@/types/session";
 import { ControllerSettingsDrawer } from "@/components/controller/ControllerSettingsDrawer";
 import type { PromptTheme } from "@/components/controller/PromptGlyphPack";
+import type { ColorScheme } from "@/hooks/useControllerPrefs";
 import { StatusDot } from "@/components/ui/StatusDot";
 
 interface ControllerToolbarProps {
@@ -40,6 +41,7 @@ interface ControllerToolbarProps {
   showMacros: boolean;
   showHud: boolean;
   promptTheme: PromptTheme;
+  colorScheme: ColorScheme;
   audioEnabled: boolean;
   audioError: string | null;
   editingLayout: boolean;
@@ -70,6 +72,7 @@ interface ControllerToolbarProps {
   onToggleMacros: () => void;
   onToggleHud: () => void;
   onChangePromptTheme: (theme: PromptTheme) => void;
+  onChangeColorScheme: (scheme: ColorScheme) => void;
   onToggleAudio: () => void;
   onToggleEditLayout: () => void;
   onToggleStream: () => void;
@@ -204,6 +207,7 @@ export function ControllerToolbar(props: ControllerToolbarProps) {
           showMacros={props.showMacros}
           showHud={props.showHud}
           promptTheme={props.promptTheme}
+          colorScheme={props.colorScheme}
           audioEnabled={props.audioEnabled}
           audioError={props.audioError}
           editingLayout={props.editingLayout}
@@ -221,6 +225,7 @@ export function ControllerToolbar(props: ControllerToolbarProps) {
           onToggleMacros={props.onToggleMacros}
           onToggleHud={props.onToggleHud}
           onChangePromptTheme={props.onChangePromptTheme}
+          onChangeColorScheme={props.onChangeColorScheme}
           onToggleAudio={props.onToggleAudio}
           onToggleEditLayout={props.onToggleEditLayout}
           onOpenLegend={props.onOpenLegend}

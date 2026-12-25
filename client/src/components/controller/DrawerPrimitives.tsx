@@ -39,8 +39,8 @@ export function SwitchRow({
         }`}
       >
         <span
-          className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-(--text-primary) transition-transform ${
-            checked ? "translate-x-4" : "translate-x-0"
+          className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full transition-transform ${
+            checked ? "translate-x-4 bg-(--bg-well)" : "translate-x-0 bg-(--text-primary)"
           }`}
         />
       </span>

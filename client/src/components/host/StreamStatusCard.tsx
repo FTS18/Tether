@@ -31,7 +31,7 @@ export function StreamStatusCard({ stream, audio, onError }: StreamStatusCardPro
     <Card className="space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-(--border-subtle) bg-(--bg-well) text-(--accent-primary)">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border border-(--border-subtle) bg-(--bg-well) text-(--accent-primary)">
             {stream.available ? (
               <MonitorPlay className="h-4.5 w-4.5" strokeWidth={1.5} />
             ) : (
@@ -60,7 +60,7 @@ export function StreamStatusCard({ stream, audio, onError }: StreamStatusCardPro
             key={preset}
             type="button"
             onClick={() => void handlePreset(preset)}
-            className={`rounded-full border px-2.5 py-0.5 font-mono text-(length:--text-xs) ${
+            className={`rounded-[2px] border px-2.5 py-0.5 font-mono text-(length:--text-xs) ${
               activePreset === preset
                 ? "border-(--accent-primary) bg-(--accent-primary-soft) text-(--accent-primary)"
                 : "border-(--border-subtle) bg-(--bg-well) text-(--text-secondary)"
@@ -72,19 +72,19 @@ export function StreamStatusCard({ stream, audio, onError }: StreamStatusCardPro
       </div>
 
       <div className="grid grid-cols-2 gap-2 font-mono text-(length:--text-xs)">
-        <div className="rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2">
+        <div className="rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2">
           <p className="text-(--text-muted)">Pipeline</p>
           <p className="truncate text-(--text-primary)">
             {stream.pipeline ?? (stream.encoders[0] ? `auto (${stream.encoders[0]})` : "none")}
           </p>
         </div>
-        <div className="rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2">
+        <div className="rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2">
           <p className="text-(--text-muted)">Output</p>
           <p className="text-(--text-primary)">
             {stream.width}w · {stream.actualFps ? stream.actualFps.toFixed(0) : stream.fps} fps
           </p>
         </div>
-        <div className="rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2">
+        <div className="rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2">
           <p className="text-(--text-muted)">Bitrate</p>
           <p className="text-(--text-primary)">
             {stream.actualKbps
@@ -92,7 +92,7 @@ export function StreamStatusCard({ stream, audio, onError }: StreamStatusCardPro
               : `${(stream.bitrateKbps / 1000).toFixed(1)} Mbps cap`}
           </p>
         </div>
-        <div className="rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2">
+        <div className="rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2">
           <p className="text-(--text-muted)">Viewers / Audio</p>
           <p className="inline-flex items-center gap-2 text-(--text-primary)">
             <span className="inline-flex items-center gap-1">

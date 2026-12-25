@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Lock, Unlock } from "lucide-react";
 import QRCode from "qrcode";
-import { setRemoteRelayEnabled, setRoomPin } from "@/lib/hostApi";
-import type { RemoteStatus } from "@/types/session";
+import { setRoomPin } from "@/lib/hostApi";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -10,8 +9,6 @@ import { Card } from "@/components/ui/Card";
 interface PairingPanelProps {
   pairUrl: string;
   deepLink?: string;
-  roomCode?: string;
-  remote?: RemoteStatus;
   lanIps: string[];
   port: number;
   pinEnabled: boolean;
@@ -22,33 +19,25 @@ interface PairingPanelProps {
 export function PairingPanel({
   pairUrl,
   deepLink,
-  roomCode,
-  remote,
   lanIps,
   port,
   pinEnabled,
   onOpenLocalPad,
   onError,
 }: PairingPanelProps) {
-  const hasRemote = Boolean(remote?.playUrl);
-  const [qrMode, setQrMode] = useState<"web" | "apk" | "public">("web");
+  const [qrMode, setQrMode] = useState<"web" | "apk">("web");
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [copied, setCopied] = useState(false);
-  const [copiedHost, setCopiedHost] = useState(false);
   const [pinDraft, setPinDraft] = useState("");
-  const activeQrTarget =
-    qrMode === "public" && remote?.playUrl
-      ? remote.playUrl
-      : qrMode === "apk" && deepLink
-        ? deepLink
-        : pairUrl;
+  const activeQrTarget = qrMode === "apk" && deepLink ? deepLink : pairUrl;
 
   useEffect(() => {
     let active = true;
     void QRCode.toDataURL(activeQrTarget, {
       margin: 1,
       width: 220,
-      color: { dark: "#eef0f4", light: "#1b1e23" },
+      // Dark-on-light QR scans reliably across Android and iOS cameras in both themes.
+      color: { dark: "#121212", light: "#f7f7f7" },
     })
       .then((url) => {
         if (active) setQrDataUrl(url);
@@ -71,17 +60,6 @@ export function PairingPanel({
     }
   };
 
-  const handleCopyRemoteHost = async () => {
-    if (!remote?.hostUrl) return;
-    try {
-      await navigator.clipboard.writeText(remote.hostUrl);
-      setCopiedHost(true);
-      window.setTimeout(() => setCopiedHost(false), 1600);
-    } catch {
-      setCopiedHost(false);
-    }
-  };
-
   const applyPin = async (pin: string) => {
     try {
       await setRoomPin(pin);
@@ -99,7 +77,7 @@ export function PairingPanel({
             Pair Mobile Controller
           </h2>
           <p className="text-(length:--text-xs) text-(--text-secondary)">
-            Scan from any phone on the same Wi-Fi network.
+            Scan from any phone on the same Wi-Fi or mobile hotspot.
           </p>
         </div>
         <Badge tone={pinEnabled ? "success" : "neutral"}>
@@ -112,16 +90,12 @@ export function PairingPanel({
         </Badge>
       </div>
 
-      {deepLink || hasRemote ? (
-        <div
-          className={`grid gap-1 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) p-1 ${
-            hasRemote && deepLink ? "grid-cols-3" : "grid-cols-2"
-          }`}
-        >
+      {deepLink ? (
+        <div className="grid grid-cols-2 gap-1 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) p-1">
           <button
             type="button"
             onClick={() => setQrMode("web")}
-            className={`rounded-[7px] py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
+            className={`rounded-[2px] py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
               qrMode === "web"
                 ? "bg-(--accent-primary) font-semibold text-(--bg-well)"
                 : "text-(--text-secondary) hover:text-(--text-primary)"
@@ -129,41 +103,26 @@ export function PairingPanel({
           >
             LAN URL
           </button>
-          {deepLink ? (
-            <button
-              type="button"
-              onClick={() => setQrMode("apk")}
-              className={`rounded-[7px] py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
-                qrMode === "apk"
-                  ? "bg-(--accent-primary) font-semibold text-(--bg-well)"
-                  : "text-(--text-secondary) hover:text-(--text-primary)"
-              }`}
-            >
-              APK Link
-            </button>
-          ) : null}
-          {hasRemote ? (
-            <button
-              type="button"
-              onClick={() => setQrMode("public")}
-              className={`rounded-[7px] py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
-                qrMode === "public"
-                  ? "bg-(--accent-primary) font-semibold text-(--bg-well)"
-                  : "text-(--text-secondary) hover:text-(--text-primary)"
-              }`}
-            >
-              Public Web
-            </button>
-          ) : null}
+          <button
+            type="button"
+            onClick={() => setQrMode("apk")}
+            className={`rounded-[2px] py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
+              qrMode === "apk"
+                ? "bg-(--accent-primary) font-semibold text-(--bg-well)"
+                : "text-(--text-secondary) hover:text-(--text-primary)"
+            }`}
+          >
+            APK Link
+          </button>
         </div>
       ) : null}
 
-      <div className="flex items-center justify-center rounded-[14px] border border-(--border-subtle) bg-(--bg-well) p-4">
+      <div className="flex items-center justify-center rounded-[2px] border border-(--border-subtle) bg-(--bg-well) p-4">
         {qrDataUrl ? (
           <img
             src={qrDataUrl}
             alt={`QR code linking to ${activeQrTarget}`}
-            className="h-44 w-44 rounded-[10px]"
+            className="h-44 w-44 rounded-[2px]"
           />
         ) : (
           <div className="flex h-44 w-44 items-center justify-center font-mono text-(length:--text-xs) text-(--text-muted)">
@@ -172,7 +131,7 @@ export function PairingPanel({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 rounded-[12px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2">
+      <div className="flex items-center justify-between gap-2 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2">
         <code className="truncate font-mono text-(length:--text-xs) text-(--text-primary)">
           {activeQrTarget}
         </code>
@@ -183,44 +142,6 @@ export function PairingPanel({
             <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
           )}
         </Button>
-      </div>
-
-      <div className="space-y-1.5 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2 text-(length:--text-xs)">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <span className="text-(--text-primary)">Public Web Relay</span>
-            <p className="text-[10px] text-(--text-muted)">
-              {remote?.enabled
-                ? remote.connected
-                  ? `Connected · ${remote.roomCode || roomCode}`
-                  : remote.lastError ?? "Connecting..."
-                : "Opt-in only (off in LAN-only mode)"}
-            </p>
-          </div>
-          <Button
-            variant={remote?.enabled ? "primary" : "ghost"}
-            size="sm"
-            onClick={() =>
-              void setRemoteRelayEnabled(!remote?.enabled).catch((err) =>
-                onError(err instanceof Error ? err.message : "Could not toggle relay."),
-              )
-            }
-          >
-            {remote?.enabled ? "Disable" : "Enable"}
-          </Button>
-        </div>
-        {remote?.hostUrl ? (
-          <div className="flex items-center justify-between gap-2 border-t border-(--border-subtle) pt-1.5">
-            <span className="text-(--text-muted)">Remote /host link</span>
-            <button
-              type="button"
-              onClick={() => void handleCopyRemoteHost()}
-              className="font-mono text-[10px] text-(--accent-primary) hover:underline"
-            >
-              {copiedHost ? "Copied!" : "Copy Admin URL"}
-            </button>
-          </div>
-        ) : null}
       </div>
 
       <form
@@ -238,7 +159,7 @@ export function PairingPanel({
           onChange={(e) => setPinDraft(e.target.value)}
           placeholder={pinEnabled ? "New PIN (blank clears)" : "Optional join PIN"}
           aria-label="Room join PIN"
-          className="min-w-0 flex-1 rounded-[10px] border border-(--border-strong) bg-(--bg-well) px-3 py-1.5 font-mono text-(length:--text-xs) text-(--text-primary) placeholder:text-(--text-muted)"
+          className="min-w-0 flex-1 rounded-[2px] border border-(--border-strong) bg-(--bg-well) px-3 py-1.5 font-mono text-(length:--text-xs) text-(--text-primary) placeholder:text-(--text-muted)"
         />
         <Button type="submit" variant="ghost" size="sm">
           {pinEnabled && !pinDraft.trim() ? "Clear" : "Set PIN"}
@@ -250,7 +171,7 @@ export function PairingPanel({
           {lanIps.map((ip) => (
             <span
               key={ip}
-              className="rounded-full border border-(--border-subtle) bg-(--bg-elevated) px-2.5 py-0.5 font-mono text-(length:--text-xs) text-(--text-secondary)"
+              className="rounded-[2px] border border-(--border-subtle) bg-(--bg-elevated) px-2.5 py-0.5 font-mono text-(length:--text-xs) text-(--text-secondary)"
             >
               {ip}:{port}
             </span>

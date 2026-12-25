@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { StatusDot } from "@/components/ui/StatusDot";
 
-const COLOR_SWATCHES = ["#5ca9e6", "#e0705e", "#5ec28f", "#e5b25d"];
+const COLOR_SWATCHES = ["#141414", "#525252", "#8f8f8f", "#f2f2f2"];
 
 interface SlotListProps {
   slots: SlotSnapshot[];
@@ -75,13 +75,12 @@ export function SlotList({ slots, profiles, onError }: SlotListProps) {
           return (
             <div
               key={slot.slot}
-              className="flex flex-col justify-between gap-3 rounded-[14px] border border-(--border-subtle) bg-(--bg-well) p-3.5"
+              className="flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-[2px] border border-(--border-subtle) bg-(--bg-well) p-3.5"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <div
-                    style={{ borderColor: slot.color, color: slot.color }}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border bg-(--bg-elevated) font-mono text-(length:--text-sm) font-semibold"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border border-(--border-strong) bg-(--bg-elevated) font-mono text-(length:--text-sm) font-semibold text-(--text-primary)"
                   >
                     P{slot.slot}
                   </div>
@@ -100,13 +99,14 @@ export function SlotList({ slots, profiles, onError }: SlotListProps) {
                   <Button
                     variant="danger"
                     size="sm"
+                    className="shrink-0"
                     onClick={() => void run(() => releasePlayerSlot(slot.slot))}
                     aria-label={`Release Player ${slot.slot}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </Button>
                 ) : (
-                  <Gamepad2 className="h-4 w-4 text-(--text-muted)" strokeWidth={1.5} />
+                  <Gamepad2 className="h-4 w-4 shrink-0 text-(--text-muted)" strokeWidth={1.5} />
                 )}
               </div>
 
@@ -124,7 +124,7 @@ export function SlotList({ slots, profiles, onError }: SlotListProps) {
                           }),
                         )
                       }
-                      className="rounded-[9px] border border-(--border-strong) bg-(--bg-surface) px-2.5 py-1 text-(length:--text-xs) text-(--text-primary)"
+                      className="rounded-[2px] border border-(--border-strong) bg-(--bg-surface) px-2.5 py-1 text-(length:--text-xs) text-(--text-primary)"
                     >
                       <option value="xbox360">Xbox 360</option>
                       <option value="ds4">DualShock 4</option>
@@ -141,7 +141,7 @@ export function SlotList({ slots, profiles, onError }: SlotListProps) {
                           }),
                         )
                       }
-                      className="min-w-0 flex-1 rounded-[9px] border border-(--border-strong) bg-(--bg-surface) px-2.5 py-1 text-(length:--text-xs) text-(--text-primary)"
+                      className="min-w-0 flex-1 rounded-[2px] border border-(--border-strong) bg-(--bg-surface) px-2.5 py-1 text-(length:--text-xs) text-(--text-primary)"
                     >
                       {profiles.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -174,7 +174,7 @@ export function SlotList({ slots, profiles, onError }: SlotListProps) {
                           aria-label={`Set Player ${slot.slot} color`}
                           onClick={() => void run(() => updateSlotConfig(slot.slot, { color: swatch }))}
                           style={{ backgroundColor: swatch }}
-                          className={`h-4 w-4 rounded-full border ${
+                          className={`h-4 w-4 rounded-[2px] border ${
                             slot.color === swatch ? "border-(--text-primary)" : "border-transparent opacity-60"
                           }`}
                         />

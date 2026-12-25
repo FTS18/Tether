@@ -32,7 +32,7 @@ export function BindingHintsEditor({
   onChangeTips,
 }: BindingHintsEditorProps) {
   return (
-    <div className="space-y-3 rounded-[12px] border border-(--border-subtle) bg-(--bg-well) p-3">
+    <div className="space-y-3 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) p-3">
       <p className="font-mono text-(length:--text-xs) uppercase tracking-wider text-(--text-muted)">
         Optional Button Labels (leave blank to keep preset default)
       </p>
@@ -46,7 +46,7 @@ export function BindingHintsEditor({
               maxLength={32}
               onChange={(e) => onChangeHint(field.key, e.target.value)}
               placeholder="Default"
-              className="rounded-[8px] border border-(--border-strong) bg-(--bg-surface) px-2.5 py-1.5 text-(length:--text-xs) text-(--text-primary) placeholder:text-(--text-muted)"
+              className="rounded-[2px] border border-(--border-strong) bg-(--bg-surface) px-2.5 py-1.5 text-(length:--text-xs) text-(--text-primary) placeholder:text-(--text-muted)"
             />
           </label>
         ))}
@@ -58,7 +58,7 @@ export function BindingHintsEditor({
           value={tipsText}
           onChange={(e) => onChangeTips(e.target.value)}
           placeholder="RT + A: Finisher&#10;RS Down: Pin Opponent"
-          className="rounded-[8px] border border-(--border-strong) bg-(--bg-surface) px-2.5 py-1.5 text-(length:--text-xs) text-(--text-primary) placeholder:text-(--text-muted)"
+          className="rounded-[2px] border border-(--border-strong) bg-(--bg-surface) px-2.5 py-1.5 text-(length:--text-xs) text-(--text-primary) placeholder:text-(--text-muted)"
         />
       </label>
     </div>

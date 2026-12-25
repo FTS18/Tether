@@ -55,4 +55,9 @@ Touch clients send normalized input snapshots over WebSockets at a 60 Hz cap onl
 ## 12. Extended DS4 Driver, str0m P2P DataChannel & Legacy Server Removal
 - **Extended DualShock 4 (`desktop/src-tauri/src/drivers/ds4_ex.rs`):** Implements the official `ViGEmBus v1.17+` `DS4_REPORT_EX` (63-byte report, 71-byte submit packet, 9-byte `DS4_TOUCH`) and `IOCTL_DS4_REQUEST_NOTIFICATION` rumble worker directly via `vigem_client::Client::as_raw_handle()`, unlocking 6-axis gyro/accelerometer (`DeviceMotionEvent`), DS4 touchpad coordinates/click, and rumble notifications. Falls back cleanly to standard `DS4Report` if extended init fails.
 - **Native WebRTC P2P DataChannel (`desktop/src-tauri/src/webrtc_peer.rs`):** Uses `str0m 0.26` (Sans-IO DTLS + SCTP over UDP with `aws-lc-rs`) to accept browser SDP offers over `tether-signaling`, open an unordered/unreliable `gamepad` DataChannel for minimal input latency on LAN/direct NAT, and fall back transparently to the `wss://` relay behind strict symmetric NATs. Video over remote web currently continues using the binary JPEG preview relay.
-- **Pure Rust repo (`server/` removed):** Moved `default_profiles.json` to `desktop/src-tauri/data/default_profiles.json` (whitelisted in `.gitignore`), removed the legacy Python FastAPI directory, removed the Python CI job, and updated `scripts/launch-tether.ps1` / `scripts/setup-https.ps1` to use zero Python dependencies.
+## 13. Pure LAN Architecture (Cloud Relay & WebRTC WAN Removed)
+- Removed `signaling/` (Cloudflare Workers + Durable Objects SQLite), `scripts/build-pages.mjs`, `remote.rs`, `remote_admin.rs`, `webrtc_peer.rs`, `stun.rs`, `streaming/h264.rs`, `routes_webrtc.rs`, the `str0m` crate, and all hosted `/play/` + `/host/` React views.
+- Direct mobile hotspot / 5 GHz LAN delivers 1–3 ms input latency and smooth `fmp4` video + WASAPI audio without cloud hops, NAT traversal failures, or extra attack surface.
+- `site/` remains strictly a lightweight 5-file static landing, download, and privacy policy site (`tetherio.pages.dev`).
+- Release APKs build purely locally (no `CAP_SERVER_URL` dependency on Cloudflare Pages).
+

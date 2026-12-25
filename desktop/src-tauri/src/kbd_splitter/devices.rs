@@ -1,7 +1,6 @@
 use std::ptr;
 
 use serde::Serialize;
-use winapi::um::libloaderapi::{FreeLibrary, LoadLibraryW};
 use winapi::um::winuser::{
     GetRawInputDeviceInfoW, GetRawInputDeviceList, RAWINPUTDEVICELIST, RIDI_DEVICENAME,
     RIM_TYPEKEYBOARD,
@@ -90,6 +89,10 @@ pub fn enumerate_keyboards() -> Vec<KeyboardDeviceInfo> {
         } else {
             format!("handle:{}", entry.hDevice as usize)
         };
+        // Skip synthetic virtual keyboard entries emitted by Windows Raw Input.
+        if raw_path.to_lowercase().contains("microsoft keyboard rid") {
+            continue;
+        }
         let name = friendly_keyboard_name(&raw_path, idx);
         idx += 1;
         result.push(KeyboardDeviceInfo {
@@ -104,11 +107,5 @@ pub fn enumerate_keyboards() -> Vec<KeyboardDeviceInfo> {
 /// Checks whether the user has optionally installed the Interception kernel driver library.
 /// Tether never bundles or installs kernel filter drivers automatically.
 pub fn is_interception_available() -> bool {
-    let wide: Vec<u16> = "interception.dll\0".encode_utf16().collect();
-    let handle = unsafe { LoadLibraryW(wide.as_ptr()) };
-    if handle.is_null() {
-        return false;
-    }
-    unsafe { FreeLibrary(handle) };
-    true
+    crate::kbd_splitter::interception::has_interception_dll()
 }

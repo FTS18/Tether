@@ -421,6 +421,14 @@ impl SlotManager {
             if seat.status == SlotStatus::Empty || seat.reserved {
                 continue;
             }
+            // Local physical keyboard seats have no WebSocket heartbeat; keep them alive until unassigned.
+            if seat
+                .client_id
+                .as_deref()
+                .is_some_and(|id| id.starts_with("kbd-"))
+            {
+                continue;
+            }
             if let Some(seen) = seat.last_seen_at {
                 if now.duration_since(seen).as_secs_f64() > self.heartbeat_timeout_secs {
                     seat.clear();

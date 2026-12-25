@@ -106,8 +106,9 @@ pub fn run_system_checks(state: &AppState) -> SystemChecksReport {
 fn check_firewall_and_profile(port: u16) -> (bool, String) {
     let cmd = format!(
         "$r = Get-NetFirewallRule -DisplayName 'Tether LAN Port {port}' -ErrorAction SilentlyContinue; \
-         $p = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty NetworkCategory); \
-         if (-not $p) {{ $p = 'Unknown' }}; \
+         $p = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object {{ $_.IPv4Connectivity -ne 'Disconnected' }} | Select-Object -First 1 -ExpandProperty NetworkCategory); \
+         if (-not $p) {{ $p = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty NetworkCategory) }}; \
+         if (-not $p) {{ $p = 'Not detected' }}; \
          Write-Output (\"$([bool]$r)|$p\")"
     );
     let out = Command::new("powershell.exe")
@@ -183,6 +184,119 @@ pub fn launch_ffmpeg_installer() -> Result<String, String> {
         .spawn()
         .map_err(|e| format!("Failed launching winget: {e}"))?;
     Ok("Launched FFmpeg installer via winget.".into())
+}
+
+const INTERCEPTION_ZIP_URL: &str =
+    "https://github.com/oblitum/Interception/releases/download/v1.0.1/Interception.zip";
+const INTERCEPTION_ZIP_SHA256: &str =
+    "AD038963D6413055765128B0B931F6E765147C9916DBA79E65D872B261F9AF10";
+
+fn spawn_elevated_ps(script_body: &str) -> Result<(), String> {
+    let tmp_script = std::env::temp_dir().join("tether-interception-action.ps1");
+    std::fs::write(&tmp_script, script_body)
+        .map_err(|e| format!("Failed writing helper script: {e}"))?;
+    let script_path = tmp_script.to_string_lossy().replace('\'', "''");
+    let launcher = format!(
+        "Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"{script_path}\"'"
+    );
+    Command::new("powershell.exe")
+        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &launcher])
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| format!("Failed requesting Administrator prompt: {e}"))?;
+    Ok(())
+}
+
+/// 1-click opt-in installer: downloads official Interception v1.0.1, verifies SHA-256,
+/// places `interception.dll` next to Tether.exe and `%APPDATA%\Tether`, and runs `/install`.
+pub fn launch_interception_installer() -> Result<String, String> {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_string_lossy().into_owned()))
+        .unwrap_or_default()
+        .replace('\'', "''");
+    let script = format!(
+        r#"$ErrorActionPreference = 'Stop'
+$url = '{INTERCEPTION_ZIP_URL}'
+$expectedHash = '{INTERCEPTION_ZIP_SHA256}'
+$exeDir = '{exe_dir}'
+$appDir = Join-Path $env:APPDATA 'Tether'
+$tmp = Join-Path $env:TEMP 'tether-interception-install'
+$zip = Join-Path $tmp 'Interception.zip'
+Write-Host '=== Tether: Interception Keyboard Blocker Setup ===' -ForegroundColor White
+Write-Host 'NOTE: Kernel driver used for 2-keyboard blocking (same keys).' -ForegroundColor Gray
+Write-Host '      Some anti-cheat games (EAC/Vanguard/BattlEye) may reject it.' -ForegroundColor Gray
+Write-Host ''
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $tmp, $appDir | Out-Null
+Write-Host '1/4 Downloading official Interception v1.0.1...'
+Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+Write-Host '2/4 Verifying SHA-256 checksum...'
+$actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash
+if ($actual -ne $expectedHash) {{
+    throw "SHA-256 mismatch! Expected $expectedHash, got $actual"
+}}
+Write-Host '3/4 Extracting and installing interception.dll...'
+Expand-Archive -Path $zip -DestinationPath $tmp -Force
+$dll = Join-Path $tmp 'Interception\library\x64\interception.dll'
+$inst = Join-Path $tmp 'Interception\command line installer\install-interception.exe'
+Copy-Item -Path $dll -Destination (Join-Path $appDir 'interception.dll') -Force
+Copy-Item -Path $inst -Destination (Join-Path $appDir 'install-interception.exe') -Force
+if ($exeDir -and (Test-Path $exeDir)) {{
+    Copy-Item -Path $dll -Destination (Join-Path $exeDir 'interception.dll') -Force -ErrorAction SilentlyContinue
+}}
+Write-Host '4/4 Registering Interception kernel driver...'
+& (Join-Path $appDir 'install-interception.exe') /install
+Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host ''
+Write-Host 'Done! Restart Windows once so the driver loads, then open Tether.exe.' -ForegroundColor Green
+$ans = Read-Host 'Restart Windows now? (y/N)'
+if ($ans -match '^[Yy]') {{ Restart-Computer -Force }}
+"#
+    );
+    spawn_elevated_ps(&script)?;
+    Ok("Approve the Admin prompt to install Interception (SHA-256 verified), then reboot once.".into())
+}
+
+pub fn launch_interception_uninstaller() -> Result<String, String> {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_string_lossy().into_owned()))
+        .unwrap_or_default()
+        .replace('\'', "''");
+    let script = format!(
+        r#"$ErrorActionPreference = 'Stop'
+$url = '{INTERCEPTION_ZIP_URL}'
+$expectedHash = '{INTERCEPTION_ZIP_SHA256}'
+$exeDir = '{exe_dir}'
+$appDir = Join-Path $env:APPDATA 'Tether'
+$inst = Join-Path $appDir 'install-interception.exe'
+Write-Host '=== Tether: Remove Interception Driver ===' -ForegroundColor White
+if (-not (Test-Path $inst)) {{
+    $tmp = Join-Path $env:TEMP 'tether-interception-uninstall'
+    $zip = Join-Path $tmp 'Interception.zip'
+    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $tmp, $appDir | Out-Null
+    Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+    $actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash
+    if ($actual -ne $expectedHash) {{ throw 'SHA-256 mismatch on Interception.zip' }}
+    Expand-Archive -Path $zip -DestinationPath $tmp -Force
+    Copy-Item (Join-Path $tmp 'Interception\command line installer\install-interception.exe') -Destination $inst -Force
+    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+}}
+& $inst /uninstall
+Remove-Item (Join-Path $appDir 'interception.dll') -Force -ErrorAction SilentlyContinue
+if ($exeDir) {{
+    Remove-Item (Join-Path $exeDir 'interception.dll') -Force -ErrorAction SilentlyContinue
+}}
+Write-Host ''
+Write-Host 'Removed! Restart Windows to unload the driver.' -ForegroundColor Green
+$ans = Read-Host 'Restart Windows now? (y/N)'
+if ($ans -match '^[Yy]') {{ Restart-Computer -Force }}
+"#
+    );
+    spawn_elevated_ps(&script)?;
+    Ok("Approve the Admin prompt to uninstall Interception, then reboot once.".into())
 }
 
 pub async fn check_for_updates(settings: &Settings) -> serde_json::Value {

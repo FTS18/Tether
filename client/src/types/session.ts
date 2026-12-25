@@ -63,18 +63,9 @@ export interface SlotSnapshot {
   last_input_at: number | null;
 }
 
-export interface RemoteStatus {
-  enabled: boolean;
-  connected: boolean;
-  signalingUrl: string;
-  roomCode: string;
-  playUrl: string;
-  hostUrl: string;
-  lastError: string | null;
-}
-
 export interface HostStateSnapshot {
   type: "host_state";
+  version?: string;
   buildId?: string;
   port: number;
   scheme?: "http" | "https";
@@ -82,7 +73,6 @@ export interface HostStateSnapshot {
   pairUrl: string;
   deepLink?: string;
   roomCode?: string;
-  remote?: RemoteStatus;
   pinEnabled: boolean;
   driver: DriverStatus;
   stream: StreamStatus;

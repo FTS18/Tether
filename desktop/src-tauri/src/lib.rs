@@ -5,18 +5,14 @@ pub mod domain;
 pub mod drivers;
 pub mod input_bridge;
 pub mod kbd_splitter;
-pub mod remote;
-pub mod remote_admin;
 pub mod resolver;
 pub mod server;
 pub mod setup_checks;
 pub mod slots;
 pub mod store;
 pub mod streaming;
-pub mod stun;
 pub mod tls;
 pub mod tray;
-pub mod webrtc_peer;
 pub mod window_watch;
 
 use std::sync::Arc;
@@ -228,98 +224,6 @@ mod tests {
     }
 
     #[test]
-    fn str0m_webrtc_negotiates_datachannel_offer() {
-        use std::time::Instant;
-        use str0m::net::Protocol;
-        use str0m::{Candidate, Rtc};
-
-        let mut client_rtc = Rtc::new(Instant::now());
-        let mut host_rtc = Rtc::new(Instant::now());
-        if let Ok(c) = Candidate::host("127.0.0.1:50000".parse().unwrap(), Protocol::Udp) {
-            client_rtc.add_local_candidate(c);
-        }
-        if let Ok(c) = Candidate::host("127.0.0.1:50001".parse().unwrap(), Protocol::Udp) {
-            host_rtc.add_local_candidate(c);
-        }
-        let mut change = client_rtc.sdp_api();
-        let _cid = change.add_channel("gamepad".into());
-        let (offer, _pending) = change.apply().expect("offer generation failed");
-        let parsed = str0m::change::SdpOffer::from_sdp_string(&offer.to_sdp_string())
-            .expect("offer parse failed");
-        let answer = host_rtc
-            .sdp_api()
-            .accept_offer(parsed)
-            .expect("accept_offer failed");
-        assert!(answer.to_sdp_string().contains("webrtc-datachannel"));
-    }
-
-    #[test]
-    fn webrtc_select_local_dest_prefers_matching_subnet() {
-        use std::net::SocketAddr;
-        let locals: Vec<SocketAddr> = vec![
-            "192.168.1.10:50000".parse().unwrap(),
-            "10.253.237.37:50000".parse().unwrap(),
-        ];
-        let fallback: SocketAddr = "127.0.0.1:50000".parse().unwrap();
-        let peer_lan: SocketAddr = "192.168.1.44:61234".parse().unwrap();
-        let peer_hotspot: SocketAddr = "10.253.237.99:55112".parse().unwrap();
-        assert_eq!(
-            super::webrtc_peer::select_local_dest(peer_lan, &locals, fallback),
-            "192.168.1.10:50000".parse::<SocketAddr>().unwrap()
-        );
-        assert_eq!(
-            super::webrtc_peer::select_local_dest(peer_hotspot, &locals, fallback),
-            "10.253.237.37:50000".parse::<SocketAddr>().unwrap()
-        );
-    }
-
-    #[test]
-    fn stun_roundtrips_xor_mapped_ipv4() {
-        let tx = [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-        let req = super::stun::build_binding_request(tx);
-        assert_eq!(req.len(), 20);
-        assert_eq!(&req[8..20], &tx);
-
-        // Synthetic STUN Binding Response carrying XOR-MAPPED-ADDRESS 203.0.113.5:41234.
-        let mut resp = vec![0u8; 32];
-        resp[0..2].copy_from_slice(&0x0101u16.to_be_bytes());
-        resp[2..4].copy_from_slice(&12u16.to_be_bytes());
-        resp[4..8].copy_from_slice(&0x2112_A442u32.to_be_bytes());
-        resp[8..20].copy_from_slice(&tx);
-        resp[20..22].copy_from_slice(&0x0020u16.to_be_bytes());
-        resp[22..24].copy_from_slice(&8u16.to_be_bytes());
-        resp[25] = 0x01;
-        let xport = 41234u16 ^ 0x2112u16;
-        resp[26..28].copy_from_slice(&xport.to_be_bytes());
-        let cookie = 0x2112_A442u32.to_be_bytes();
-        resp[28] = 203 ^ cookie[0];
-        resp[29] = 0 ^ cookie[1];
-        resp[30] = 113 ^ cookie[2];
-        resp[31] = 5 ^ cookie[3];
-
-        let parsed = super::stun::parse_binding_response(&resp, tx).expect("valid STUN addr");
-        assert_eq!(parsed.to_string(), "203.0.113.5:41234");
-    }
-
-    #[test]
-    fn annexb_chunker_groups_sps_pps_idr() {
-        let mut chunker = super::streaming::h264::AnnexBChunker::new();
-        let stream: Vec<u8> = [
-            &[0, 0, 0, 1, 0x67, 0x42][..], // SPS (type 7)
-            &[0, 0, 0, 1, 0x68, 0xCE][..], // PPS (type 8)
-            &[0, 0, 0, 1, 0x65, 0x88][..], // IDR (type 5)
-            &[0, 0, 0, 1, 0x41, 0x9A][..], // P-slice (type 1)
-            &[0, 0, 0, 1, 0x41, 0x9B][..], // trailing delimiter to flush previous AU
-        ]
-        .concat();
-        let aus = chunker.feed(&stream);
-        assert_eq!(aus.len(), 2);
-        assert!(aus[0].starts_with(&[0, 0, 0, 1, 0x67]));
-        assert!(aus[0].ends_with(&[0, 0, 0, 1, 0x65, 0x88]));
-        assert_eq!(aus[1], vec![0, 0, 0, 1, 0x41, 0x9A]);
-    }
-
-    #[test]
     fn keyboard_splitter_maps_wasd_diagonals_and_panic_combo() {
         use super::domain::ButtonName;
         use super::kbd_splitter::keymap::*;
@@ -350,5 +254,39 @@ mod tests {
         assert!(friendly_keyboard_name(r"\\?\HID#VID_046D&PID_C31C#6&abc", 2).starts_with("HID Keyboard 2"));
         assert!(friendly_keyboard_name(r"\\?\USB#VID_1532&PID_0221#5&xyz", 1).starts_with("USB Keyboard 1"));
         assert_eq!(friendly_keyboard_name(r"\\?\ACPI#PNP0303#0", 1), "Built-in Keyboard 1");
+    }
+
+    #[test]
+    fn slot_reaper_keeps_local_keyboard_seats_alive() {
+        use super::config::DriverMode;
+        use super::domain::ControllerType;
+        use super::drivers::GamepadDriverFactory;
+        use super::slots::SlotManager;
+
+        let factory = Arc::new(GamepadDriverFactory::new(DriverMode::Noop));
+        let mgr = SlotManager::new(factory, 4, 0.01);
+        mgr.claim_slot("kbd-123", "USB Keyboard 1", "xbox_standard", ControllerType::Xbox360, Some(2), false)
+            .expect("claim kbd slot");
+        mgr.claim_slot("phone-456", "Phone", "xbox_standard", ControllerType::Xbox360, Some(3), false)
+            .expect("claim phone slot");
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let expired = mgr.sweep_expired();
+        assert_eq!(expired, vec![3]);
+        assert_eq!(mgr.get_slot_for_client("kbd-123"), Some(2));
+        assert_eq!(mgr.get_slot_for_client("phone-456"), None);
+    }
+
+    #[test]
+    fn interception_hwid_matches_raw_input_path() {
+        use super::kbd_splitter::interception::hwid_matches_device;
+        let raw = r"\\?\HID#VID_1A2C&PID_6004&MI_00#8&43596ab&0&0000#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}";
+        assert!(hwid_matches_device(raw, r"HID\VID_1A2C&PID_6004&MI_00"));
+        assert!(hwid_matches_device(raw, r"HID\VID_1A2C&PID_6004&MI_00\other"));
+        assert!(hwid_matches_device(raw, "HID\\VID_1A2C&PID_6004&REV_0110&MI_00\0HID\\VID_1A2C&PID_6004&MI_00\0"));
+        assert!(hwid_matches_device(raw, r"HID\VID_1A2C&PID_6004&REV_0110&MI_00"));
+        assert!(hwid_matches_device(r"\\?\ACPI#FUJ7401#4&20cc726&0#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}", "ACPI\\VEN_FUJ&DEV_7401\0ACPI\\FUJ7401\0"));
+        assert!(!hwid_matches_device(raw, r"HID\VID_046D&PID_C31C"));
+        assert_eq!(super::kbd_splitter::interception::scancode_to_vk(0x11, 0), 0x57); // W
+        assert_eq!(super::kbd_splitter::interception::scancode_to_vk(0x48, 0x02), 0x26); // E0 + Up Arrow
     }
 }

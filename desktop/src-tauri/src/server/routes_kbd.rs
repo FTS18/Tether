@@ -10,6 +10,7 @@ use serde_json::json;
 
 use crate::domain::ControllerType;
 use crate::server::state::AppState;
+use crate::setup_checks::{launch_interception_installer, launch_interception_uninstaller};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -68,6 +69,26 @@ async fn unlock_all(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     Json(state.kbd_splitter.status())
 }
 
+async fn install_interception() -> impl IntoResponse {
+    match launch_interception_installer() {
+        Ok(msg) => (StatusCode::OK, Json(json!({ "ok": true, "message": msg }))),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "message": err })),
+        ),
+    }
+}
+
+async fn uninstall_interception() -> impl IntoResponse {
+    match launch_interception_uninstaller() {
+        Ok(msg) => (StatusCode::OK, Json(json!({ "ok": true, "message": msg }))),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "message": err })),
+        ),
+    }
+}
+
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/keyboard-splitter/status", get(get_status))
@@ -75,4 +96,12 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/keyboard-splitter/assign", post(assign))
         .route("/api/keyboard-splitter/unassign", post(unassign))
         .route("/api/keyboard-splitter/unlock-all", post(unlock_all))
+        .route(
+            "/api/keyboard-splitter/install-interception",
+            post(install_interception),
+        )
+        .route(
+            "/api/keyboard-splitter/uninstall-interception",
+            post(uninstall_interception),
+        )
 }

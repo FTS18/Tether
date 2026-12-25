@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Gamepad2, Radio, WifiOff } from "lucide-react";
+import { Contrast, Gamepad2, Radio, WifiOff } from "lucide-react";
+import { useControllerPrefs } from "@/hooks/useControllerPrefs";
 import { useHostState } from "@/hooks/useHostState";
 import { ActiveGameBar } from "@/components/host/ActiveGameBar";
 import { DriverBanner } from "@/components/host/DriverBanner";
@@ -19,6 +20,7 @@ interface HostDashboardProps {
 
 export function HostDashboard({ onOpenPad }: HostDashboardProps) {
   const { snapshot, connection } = useHostState();
+  const prefs = useControllerPrefs();
   const [actionError, setActionError] = useState<string | null>(null);
 
   const connectionTone =
@@ -29,7 +31,7 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="hw-card flex h-10 w-10 items-center justify-center rounded-[12px] text-(--accent-primary)">
+            <div className="hw-card flex h-10 w-10 items-center justify-center rounded-[2px] text-(--accent-primary)">
               <Gamepad2 className="h-5 w-5" strokeWidth={1.5} />
             </div>
             <div>
@@ -43,6 +45,15 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={prefs.toggleColorScheme}
+              aria-label={`Switch to ${prefs.colorScheme === "dark" ? "Light" : "Dark"} mode`}
+              className="inline-flex h-7 items-center gap-1.5 rounded-[2px] border border-(--border-subtle) bg-(--bg-elevated) px-2.5 font-mono text-[11px] uppercase tracking-wider text-(--text-secondary) transition-colors hover:text-(--text-primary)"
+            >
+              <Contrast className="h-3 w-3" strokeWidth={1.5} />
+              {prefs.colorScheme === "dark" ? "Dark" : "Light"}
+            </button>
             <Badge tone={connection.kind === "live" ? "success" : "warning"}>
               <StatusDot tone={connectionTone} />
               {connection.kind === "live"
@@ -55,7 +66,7 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
             </Badge>
             <Badge tone="neutral" className="font-mono">
               <Radio className="h-3 w-3" strokeWidth={1.5} />
-              v0.2.3
+              {snapshot?.version ? `v${snapshot.version}` : "v0.3.0"}
             </Badge>
           </div>
         </header>
@@ -63,7 +74,7 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
         {actionError ? (
           <div
             role="alert"
-            className="flex items-center justify-between gap-2 rounded-[12px] border border-(--accent-coral)/30 bg-(--accent-coral-soft) px-4 py-2.5 text-(length:--text-xs) text-(--accent-coral)"
+            className="flex items-center justify-between gap-2 rounded-[2px] border border-(--accent-coral)/30 bg-(--accent-coral-soft) px-4 py-2.5 text-(length:--text-xs) text-(--accent-coral)"
           >
             <span>{actionError}</span>
             <button
@@ -97,8 +108,6 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
                 <PairingPanel
                   pairUrl={snapshot.pairUrl}
                   deepLink={snapshot.deepLink}
-                  roomCode={snapshot.roomCode}
-                  remote={snapshot.remote}
                   lanIps={snapshot.lanIps}
                   port={snapshot.port}
                   pinEnabled={snapshot.pinEnabled}

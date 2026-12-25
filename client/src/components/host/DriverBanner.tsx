@@ -32,7 +32,7 @@ export function DriverBanner({ driver }: DriverBannerProps) {
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2 font-mono text-(length:--text-xs) text-(--text-primary)">
+      <div className="flex shrink-0 items-center gap-2 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2 font-mono text-(length:--text-xs) text-(--text-primary)">
         <Terminal className="h-3.5 w-3.5 text-(--accent-amber)" strokeWidth={1.5} />
         <code>.\scripts\install-vigembus.ps1</code>
       </div>

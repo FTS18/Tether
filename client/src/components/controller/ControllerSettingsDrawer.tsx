@@ -16,6 +16,7 @@ import type { ControllerType } from "@/types/controller";
 import type { AutoLabelMeta, ControlContext, ControllerProfile } from "@/types/profile";
 import type { StreamQualityPreset, StreamTransport } from "@/types/session";
 import type { PromptTheme } from "@/components/controller/PromptGlyphPack";
+import type { ColorScheme } from "@/hooks/useControllerPrefs";
 import { ActionRow, DrawerSection, SwitchRow } from "@/components/controller/DrawerPrimitives";
 
 interface ControllerSettingsDrawerProps {
@@ -31,6 +32,7 @@ interface ControllerSettingsDrawerProps {
   showMacros: boolean;
   showHud: boolean;
   promptTheme: PromptTheme;
+  colorScheme: ColorScheme;
   audioEnabled: boolean;
   audioError: string | null;
   editingLayout: boolean;
@@ -52,6 +54,7 @@ interface ControllerSettingsDrawerProps {
   onToggleMacros: () => void;
   onToggleHud: () => void;
   onChangePromptTheme: (theme: PromptTheme) => void;
+  onChangeColorScheme: (scheme: ColorScheme) => void;
   onToggleAudio: () => void;
   onToggleEditLayout: () => void;
   onOpenLegend: () => void;
@@ -274,6 +277,27 @@ export function ControllerSettingsDrawer(props: ControllerSettingsDrawerProps) {
               <SwitchRow label="Macros" checked={props.showMacros} onToggle={props.onToggleMacros} />
               <SwitchRow label="HUD" checked={props.showHud} onToggle={props.onToggleHud} />
               <SwitchRow label="Game Audio" checked={props.audioEnabled} onToggle={props.onToggleAudio} />
+              <div className="space-y-1.5 px-2 pb-1 pt-2">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-(--text-muted)">
+                  Appearance
+                </p>
+                <div className="grid grid-cols-2 gap-1 rounded-[9px] bg-(--bg-surface) p-1">
+                  {(["dark", "light"] as const).map((scheme) => (
+                    <button
+                      key={scheme}
+                      type="button"
+                      onClick={() => props.onChangeColorScheme(scheme)}
+                      className={`rounded-[6px] py-1 font-mono text-[10px] uppercase transition-colors ${
+                        props.colorScheme === scheme
+                          ? "bg-(--accent-primary) font-semibold text-(--bg-well)"
+                          : "text-(--text-secondary) hover:text-(--text-primary)"
+                      }`}
+                    >
+                      {scheme === "dark" ? "Dark" : "Light"}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="space-y-1.5 px-2 pb-1 pt-2">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-(--text-muted)">
                   Prompt Theme

@@ -22,22 +22,6 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/system/allow-firewall", post(allow_firewall))
         .route("/api/system/install-vigembus", post(install_vigembus))
         .route("/api/system/install-ffmpeg", post(install_ffmpeg))
-        .route("/api/remote/toggle", post(toggle_remote_relay))
-        .route("/api/webrtc/config", get(get_webrtc_config))
-}
-
-#[derive(serde::Deserialize)]
-struct RemoteToggleReq {
-    enabled: bool,
-}
-
-async fn toggle_remote_relay(
-    State(state): State<Arc<AppState>>,
-    Json(body): Json<RemoteToggleReq>,
-) -> impl IntoResponse {
-    state.set_remote_enabled(body.enabled);
-    state.notify_state_change(false).await;
-    Json(json!({ "enabled": body.enabled, "remote": state.remote_status() }))
 }
 
 async fn get_discovery_host(State(state): State<Arc<AppState>>) -> impl IntoResponse {
@@ -85,34 +69,4 @@ async fn install_ffmpeg() -> impl IntoResponse {
             Json(json!({ "ok": false, "message": err })),
         ),
     }
-}
-
-async fn get_webrtc_config(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let signaling_url = std::env::var("TETHER_SIGNALING_URL").unwrap_or_default();
-    let stun_url = std::env::var("TETHER_STUN_URL")
-        .unwrap_or_else(|_| "stun:stun.l.google.com:19302".to_string());
-    let turn_url = std::env::var("TETHER_TURN_URL").unwrap_or_default();
-    let turn_user = std::env::var("TETHER_TURN_USERNAME").unwrap_or_default();
-    let turn_cred = std::env::var("TETHER_TURN_CREDENTIAL").unwrap_or_default();
-
-    let mut ice_servers = vec![json!({ "urls": [stun_url] })];
-    if !turn_url.is_empty() {
-        ice_servers.push(json!({
-            "urls": [turn_url],
-            "username": turn_user,
-            "credential": turn_cred,
-        }));
-    }
-
-    Json(json!({
-        "signalingUrl": signaling_url,
-        "roomCode": state.room_code(),
-        "pairDeepLink": format!(
-            "tether://pair?host={}&port={}&scheme=https",
-            state.primary_lan_ip(),
-            state.settings.port
-        ),
-        "iceServers": ice_servers,
-        "wanEnabled": !signaling_url.is_empty(),
-    }))
 }
