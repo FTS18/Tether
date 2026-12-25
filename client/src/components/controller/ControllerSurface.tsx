@@ -263,8 +263,8 @@ export function ControllerSurface(props: ControllerSurfaceProps) {
       </div>
 
       {/* Portrait: D-Pad + Actions row above symmetrically aligned Sticks row. */}
-      <div className="flex flex-1 flex-col justify-end gap-4 sm:hidden">
-        <div className="grid grid-cols-2 items-center justify-items-center gap-2">
+      <div className="flex flex-1 flex-col justify-end gap-4 px-1 sm:hidden">
+        <div className="grid grid-cols-2 items-center justify-items-center gap-4">
           {profile.features.dpad ? renderDpad() : <div />}
 
           <DraggableZone

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Lock, Unlock } from "lucide-react";
 import QRCode from "qrcode";
-import { setRoomPin } from "@/lib/hostApi";
+import { setRemoteRelayEnabled, setRoomPin } from "@/lib/hostApi";
 import type { RemoteStatus } from "@/types/session";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -185,30 +185,43 @@ export function PairingPanel({
         </Button>
       </div>
 
-      {roomCode ? (
-        <div className="space-y-1.5 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2 text-(length:--text-xs)">
-          <div className="flex items-center justify-between">
-            <span className="text-(--text-muted)">
-              {remote?.connected ? "Cloud relay online" : "Room code"}
-            </span>
-            <code className="font-mono font-semibold tracking-wider text-(--text-primary)">
-              {roomCode}
-            </code>
+      <div className="space-y-1.5 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2 text-(length:--text-xs)">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <span className="text-(--text-primary)">Public Web Relay</span>
+            <p className="text-[10px] text-(--text-muted)">
+              {remote?.enabled
+                ? remote.connected
+                  ? `Connected · ${remote.roomCode || roomCode}`
+                  : remote.lastError ?? "Connecting..."
+                : "Opt-in only (off in LAN-only mode)"}
+            </p>
           </div>
-          {remote?.hostUrl ? (
-            <div className="flex items-center justify-between gap-2 border-t border-(--border-subtle) pt-1.5">
-              <span className="text-(--text-muted)">Remote /host link</span>
-              <button
-                type="button"
-                onClick={() => void handleCopyRemoteHost()}
-                className="font-mono text-[10px] text-(--accent-primary) hover:underline"
-              >
-                {copiedHost ? "Copied!" : "Copy Admin URL"}
-              </button>
-            </div>
-          ) : null}
+          <Button
+            variant={remote?.enabled ? "primary" : "ghost"}
+            size="sm"
+            onClick={() =>
+              void setRemoteRelayEnabled(!remote?.enabled).catch((err) =>
+                onError(err instanceof Error ? err.message : "Could not toggle relay."),
+              )
+            }
+          >
+            {remote?.enabled ? "Disable" : "Enable"}
+          </Button>
         </div>
-      ) : null}
+        {remote?.hostUrl ? (
+          <div className="flex items-center justify-between gap-2 border-t border-(--border-subtle) pt-1.5">
+            <span className="text-(--text-muted)">Remote /host link</span>
+            <button
+              type="button"
+              onClick={() => void handleCopyRemoteHost()}
+              className="font-mono text-[10px] text-(--accent-primary) hover:underline"
+            >
+              {copiedHost ? "Copied!" : "Copy Admin URL"}
+            </button>
+          </div>
+        ) : null}
+      </div>
 
       <form
         onSubmit={(e) => {

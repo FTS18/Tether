@@ -96,7 +96,7 @@ export function TriggerCluster({
           onTrigger(triggerKey, 0);
         }}
         className={`hw-cap pad-surface relative flex flex-col items-center justify-center overflow-hidden rounded-[12px] px-2 font-mono text-(length:--text-xs) font-semibold uppercase tracking-wider text-(--text-primary) ${
-          racing ? "h-16 sm:h-20 lg:h-24" : "h-10 lg:h-12"
+          racing ? "h-16 sm:h-20 lg:h-24" : "h-11 lg:h-12"
         } ${
           liveTrigger
             ? "border-(--accent-primary) bg-(--accent-primary-soft)"
@@ -107,12 +107,21 @@ export function TriggerCluster({
       >
         <span
           aria-hidden="true"
-          style={{ height: `${Math.round(triggerValue * 100)}%` }}
-          className="pointer-events-none absolute inset-x-0 bottom-0 bg-(--accent-primary)/25 transition-[height] duration-75"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-(--border-strong)"
         />
-        <span className="relative z-10">{labels[triggerKey]}</span>
+        <span
+          aria-hidden="true"
+          style={{ width: `${Math.round(triggerValue * 100)}%` }}
+          className="pointer-events-none absolute left-0 top-0 h-[2px] bg-(--accent-primary) transition-[width] duration-75"
+        />
+        <span
+          aria-hidden="true"
+          style={{ height: `${Math.round(triggerValue * 100)}%` }}
+          className="pointer-events-none absolute inset-x-0 bottom-0 bg-(--accent-primary)/28 transition-[height] duration-75"
+        />
+        <span className="relative z-10 text-[13px] font-bold tracking-[0.06em]">{labels[triggerKey]}</span>
         {triggerHint ? (
-          <span className="relative z-10 max-w-full truncate font-sans text-[11px] font-normal normal-case tracking-normal text-(--text-secondary)">
+          <span className="relative z-10 max-w-full truncate font-sans text-[10px] font-normal normal-case tracking-normal text-(--text-muted)">
             {triggerHint}
           </span>
         ) : null}

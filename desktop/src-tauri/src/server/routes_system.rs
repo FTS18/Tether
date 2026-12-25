@@ -22,7 +22,22 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/system/allow-firewall", post(allow_firewall))
         .route("/api/system/install-vigembus", post(install_vigembus))
         .route("/api/system/install-ffmpeg", post(install_ffmpeg))
+        .route("/api/remote/toggle", post(toggle_remote_relay))
         .route("/api/webrtc/config", get(get_webrtc_config))
+}
+
+#[derive(serde::Deserialize)]
+struct RemoteToggleReq {
+    enabled: bool,
+}
+
+async fn toggle_remote_relay(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<RemoteToggleReq>,
+) -> impl IntoResponse {
+    state.set_remote_enabled(body.enabled);
+    state.notify_state_change(false).await;
+    Json(json!({ "enabled": body.enabled, "remote": state.remote_status() }))
 }
 
 async fn get_discovery_host(State(state): State<Arc<AppState>>) -> impl IntoResponse {

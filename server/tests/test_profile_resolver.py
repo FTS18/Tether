@@ -36,10 +36,10 @@ def test_user_binding_overrides_builtin_preset(tmp_path: Path) -> None:
     store.upsert_binding(
         CreateBindingRequest(
             pattern="WWE2K25_x64.exe",
-            profileId="ds4-standard",
-            controllerType="ds4",
+            profile_id="ds4-standard",
+            controller_type="ds4",
             label="WWE DS4",
-            buttonHints=ButtonHints(south="Pin / Heavy"),
+            button_hints=ButtonHints(south="Pin / Heavy"),
             tips=["Custom tip"],
         )
     )

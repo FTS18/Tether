@@ -14,7 +14,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::input_bridge::{click_mouse, move_mouse, scroll_mouse, trigger_hotkey};
+use crate::input_bridge::{
+    click_mouse, mouse_button_down, mouse_button_up, move_mouse, scroll_horizontal, scroll_mouse,
+    trigger_hotkey, zoom_mouse,
+};
 use crate::server::state::AppState;
 use crate::streaming::mjpeg::spawn_mjpeg_stream;
 use crate::streaming::stream_mgr::StreamPacket;
@@ -212,6 +215,10 @@ async fn ws_input(
 }
 
 async fn handle_input_ws(mut socket: WebSocket) {
+    let mut left_held = false;
+    let mut right_held = false;
+    let mut middle_held = false;
+
     while let Some(Ok(Message::Text(text))) = socket.recv().await {
         let Ok(v) = serde_json::from_str::<Value>(&text) else {
             continue;
@@ -222,11 +229,42 @@ async fn handle_input_ws(mut socket: WebSocket) {
                 let dy = v.get("dy").and_then(Value::as_i64).unwrap_or(0) as i32;
                 move_mouse(dx, dy);
             }
+            Some("down") => {
+                let btn = v.get("button").and_then(Value::as_str).unwrap_or("left");
+                match btn {
+                    "right" => right_held = true,
+                    "middle" => middle_held = true,
+                    _ => left_held = true,
+                }
+                mouse_button_down(btn);
+            }
+            Some("up") => {
+                let btn = v.get("button").and_then(Value::as_str).unwrap_or("left");
+                match btn {
+                    "right" => right_held = false,
+                    "middle" => middle_held = false,
+                    _ => left_held = false,
+                }
+                mouse_button_up(btn);
+            }
             Some("click") => {
                 click_mouse(v.get("button").and_then(Value::as_str).unwrap_or("left"));
             }
             Some("scroll") => {
-                scroll_mouse(v.get("delta").and_then(Value::as_i64).unwrap_or(0) as i32);
+                let delta = v.get("delta").and_then(Value::as_i64).unwrap_or(0) as i32;
+                let hdelta = v.get("deltaX").and_then(Value::as_i64).unwrap_or(0) as i32;
+                if delta != 0 {
+                    scroll_mouse(delta);
+                }
+                if hdelta != 0 {
+                    scroll_horizontal(hdelta);
+                }
+            }
+            Some("zoom") => {
+                let delta = v.get("delta").and_then(Value::as_i64).unwrap_or(0) as i32;
+                if delta != 0 {
+                    zoom_mouse(delta);
+                }
             }
             Some("hotkey") => {
                 if let Some(key) = v.get("key").and_then(Value::as_str) {
@@ -235,5 +273,16 @@ async fn handle_input_ws(mut socket: WebSocket) {
             }
             _ => {}
         }
+    }
+
+    // Release any button still held when the socket drops so Windows never sticks.
+    if left_held {
+        mouse_button_up("left");
+    }
+    if right_held {
+        mouse_button_up("right");
+    }
+    if middle_held {
+        mouse_button_up("middle");
     }
 }

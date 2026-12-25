@@ -9,7 +9,7 @@ function createTraceId(): string {
 
 export async function requestJson<T>(
   path: string,
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<T>,
   init?: RequestInit,
 ): Promise<T> {
   const controller = new AbortController();

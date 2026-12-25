@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Maximize2, Minimize2, MonitorPlay, VideoOff } from "lucide-react";
+import { ArrowLeft, Maximize2, Minimize2, MonitorPlay, MousePointer2, VideoOff } from "lucide-react";
 import { CenterMoveCard } from "@/components/controller/CenterMoveCard";
 import { ControllerSurface } from "@/components/controller/ControllerSurface";
 import { PinModal } from "@/components/controller/PinModal";
+import { TrackpadModal } from "@/components/controller/TrackpadModal";
+import type { TrackpadCommand } from "@/lib/trackpadMath";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusDot } from "@/components/ui/StatusDot";
@@ -49,7 +51,15 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
   const [activeGame, setActiveGame] = useState("");
   const [autoMeta, setAutoMeta] = useState<AutoLabelMeta>(DEFAULT_AUTO_META);
   const [streamEnabled, setStreamEnabled] = useState(false);
+  const [trackpadOpen, setTrackpadOpen] = useState(false);
   const [frameUrl, setFrameUrl] = useState<string | null>(null);
+
+  const sendTrackpad = useCallback((payload: TrackpadCommand) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ ...payload, type: "trackpad", action: payload.type }));
+    }
+  }, []);
 
   const fullscreen = useFullscreen();
   useWakeLock(status === "active" || streamEnabled);
@@ -287,6 +297,15 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={() => setTrackpadOpen(true)}
+            aria-label="Open LOQ trackpad"
+            className="inline-flex items-center gap-1 rounded-full border border-(--border-subtle) bg-(--bg-surface)/90 px-2.5 py-1 text-(length:--text-xs) text-(--text-secondary)"
+          >
+            <MousePointer2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span className="hidden sm:inline">Pad</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setStreamEnabled((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-(length:--text-xs) ${
               streamEnabled
@@ -341,6 +360,15 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
         onTrigger={pump.setTrigger}
         onRunCombo={pump.runCombo}
       />
+
+      {trackpadOpen ? (
+        <TrackpadModal
+          pin=""
+          customSend={sendTrackpad}
+          streamActive={streamEnabled && Boolean(frameUrl)}
+          onClose={() => setTrackpadOpen(false)}
+        />
+      ) : null}
     </main>
   );
 }

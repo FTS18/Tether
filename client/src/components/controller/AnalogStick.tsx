@@ -3,6 +3,7 @@ import type { StickState } from "@/types/controller";
 import type { DirectionalHints } from "@/lib/directionalHints";
 import { formatPrefixedCaption, formatStickClickTag } from "@/lib/directionalHints";
 import { triggerHaptic } from "@/lib/haptics";
+import { readStorage } from "@/lib/storage";
 
 interface AnalogStickProps {
   label: string;
@@ -20,8 +21,15 @@ interface AnalogStickProps {
   onClickPress?: (pressed: boolean) => void;
 }
 
-const DEADZONE = 0.08;
+const DEFAULT_DEADZONE = 0.08;
 const DOUBLE_TAP_MS = 280;
+
+function activeDeadzone(): number {
+  const parsed = Number(readStorage("tether.stick.deadzone") ?? "");
+  return Number.isFinite(parsed) && parsed >= 0.02 && parsed <= 0.25
+    ? parsed
+    : DEFAULT_DEADZONE;
+}
 
 export function AnalogStick({
   label,
@@ -63,11 +71,12 @@ export function AnalogStick({
     const mag = Math.hypot(normX, normY);
 
     setKnob({ x: dx * ratio, y: dy * ratio });
-    if (mag < DEADZONE) {
+    const deadzone = activeDeadzone();
+    if (mag < deadzone) {
       onChange({ x: 0, y: 0 });
       return;
     }
-    const scaled = Math.min(1, (mag - DEADZONE) / (1 - DEADZONE));
+    const scaled = Math.min(1, (mag - deadzone) / (1 - deadzone));
     onChange({
       x: (normX / mag) * scaled,
       y: (normY / mag) * scaled,

@@ -104,6 +104,15 @@ export async function setRoomPin(pin: string): Promise<void> {
   });
 }
 
+const remoteToggleResponseSchema = z.object({ enabled: z.boolean() });
+
+export async function setRemoteRelayEnabled(enabled: boolean): Promise<void> {
+  await requestJson("/api/remote/toggle", remoteToggleResponseSchema, {
+    method: "POST",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
 export const scanResponseSchema = z.object({
   scanned: z.boolean(),
   provider: z.string(),

@@ -199,6 +199,8 @@ pub async fn start_servers(state: Arc<AppState>) -> Result<ServerHandles, String
         *guard = ips.clone();
     }
     let tls_files = ensure_tls_certs(&state.settings.certs_dir, &ips)?;
+    // ring avoids aws-lc-sys C toolchain dependency on Windows.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let tls_config = RustlsConfig::from_pem_file(&tls_files.cert_path, &tls_files.key_path)
         .await

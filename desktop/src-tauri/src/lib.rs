@@ -118,6 +118,13 @@ mod tests {
         let resolver = ProfileResolver::new(Arc::clone(&store), Arc::clone(&cache));
 
         assert!(classify_genre("chrome.exe", "Tether", "", "").is_none());
+        assert!(classify_genre(
+            "Tether.exe",
+            "Tether Host",
+            r"C:\Users\dubey\Desktop\wwe-play\Tether.exe",
+            "",
+        )
+        .is_none());
         let wwe = resolver.resolve(
             &ForegroundWindowInfo {
                 process_name: "WWE2K25_x64.exe".into(),

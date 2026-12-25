@@ -5,9 +5,23 @@ import { HostDashboard } from "@/components/host/HostDashboard";
 import { RemoteHostView } from "@/components/host/RemoteHostView";
 import { useAppRoute } from "@/routes/router";
 
+function parseParams(): URLSearchParams {
+  const merged = new URLSearchParams(window.location.search);
+  const hash = window.location.hash.startsWith("#")
+    ? window.location.hash.slice(1)
+    : window.location.hash;
+  if (hash) {
+    const hashParams = new URLSearchParams(hash);
+    hashParams.forEach((v, k) => {
+      if (!merged.has(k)) merged.set(k, v);
+    });
+  }
+  return merged;
+}
+
 function getRemoteJoinParams(): { room: string; token: string } | null {
   if (typeof window === "undefined") return null;
-  const q = new URLSearchParams(window.location.search);
+  const q = parseParams();
   const room = (q.get("room") ?? "").trim().toUpperCase();
   const token = (q.get("t") ?? q.get("token") ?? "").trim();
   if (room && token) return { room, token };

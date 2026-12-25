@@ -13,6 +13,10 @@ use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tracing::{info, warn};
 
 use crate::domain::ClientMessage;
+use crate::input_bridge::{
+    click_mouse, mouse_button_down, mouse_button_up, move_mouse, scroll_horizontal, scroll_mouse,
+    trigger_hotkey, zoom_mouse,
+};
 use crate::remote_admin::handle_admin_command;
 use crate::server::state::AppState;
 use crate::streaming::mjpeg::spawn_raw_jpeg_stream;
@@ -71,15 +75,82 @@ fn save_stored_room(data_dir: &Path, room: &StoredRoom) {
 }
 
 fn make_urls(site_url: &str, room: &StoredRoom) -> (String, String) {
+    // Fragment hash keeps room tokens out of HTTP server logs and Referer headers.
     let play = format!(
-        "{}/play/?room={}&t={}",
+        "{}/play/#room={}&t={}",
         site_url, room.room_code, room.join_token
     );
     let host = format!(
-        "{}/host/?room={}&admin={}",
+        "{}/host/#room={}&admin={}",
         site_url, room.room_code, room.admin_token
     );
     (play, host)
+}
+
+fn apply_trackpad_value(v: &Value, held: &mut (bool, bool, bool)) {
+    match v.get("action").and_then(Value::as_str).or_else(|| v.get("type").and_then(Value::as_str)) {
+        Some("move") => {
+            let dx = v.get("dx").and_then(Value::as_i64).unwrap_or(0) as i32;
+            let dy = v.get("dy").and_then(Value::as_i64).unwrap_or(0) as i32;
+            move_mouse(dx, dy);
+        }
+        Some("down") => {
+            let btn = v.get("button").and_then(Value::as_str).unwrap_or("left");
+            match btn {
+                "right" => held.1 = true,
+                "middle" => held.2 = true,
+                _ => held.0 = true,
+            }
+            mouse_button_down(btn);
+        }
+        Some("up") => {
+            let btn = v.get("button").and_then(Value::as_str).unwrap_or("left");
+            match btn {
+                "right" => held.1 = false,
+                "middle" => held.2 = false,
+                _ => held.0 = false,
+            }
+            mouse_button_up(btn);
+        }
+        Some("click") => click_mouse(v.get("button").and_then(Value::as_str).unwrap_or("left")),
+        Some("scroll") => {
+            let delta = v.get("delta").and_then(Value::as_i64).unwrap_or(0) as i32;
+            let hdelta = v.get("deltaX").and_then(Value::as_i64).unwrap_or(0) as i32;
+            if delta != 0 {
+                scroll_mouse(delta);
+            }
+            if hdelta != 0 {
+                scroll_horizontal(hdelta);
+            }
+        }
+        Some("zoom") => {
+            let delta = v.get("delta").and_then(Value::as_i64).unwrap_or(0) as i32;
+            if delta != 0 {
+                zoom_mouse(delta);
+            }
+        }
+        Some("hotkey") => {
+            if let Some(key) = v.get("key").and_then(Value::as_str) {
+                trigger_hotkey(key);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn release_held_mouse(held: &mut (bool, bool, bool)) {
+    if held.0 {
+        mouse_button_up("left");
+        held.0 = false;
+    }
+    if held.1 {
+        mouse_button_up("right");
+        held.1 = false;
+    }
+    if held.2 {
+        mouse_button_up("middle");
+        held.2 = false;
+    }
 }
 
 async fn ensure_room_registered(state: &AppState) -> Result<StoredRoom, String> {
@@ -352,14 +423,38 @@ async fn handle_player_payload(
     }
 }
 
-pub fn spawn_remote_bridge(state: Arc<AppState>, mut stop_rx: broadcast::Receiver<()>) {
-    if !state.settings.remote_enabled || state.settings.signaling_url.is_empty() {
+pub fn spawn_remote_bridge(
+    state: Arc<AppState>,
+    mut stop_rx: broadcast::Receiver<()>,
+    mut enabled_rx: tokio::sync::watch::Receiver<bool>,
+) {
+    if state.settings.signaling_url.is_empty() {
         return;
     }
 
     tokio::spawn(async move {
         let mut backoff = Duration::from_secs(3);
         loop {
+            while !*enabled_rx.borrow() {
+                state.set_remote_status(RemoteStatus {
+                    enabled: false,
+                    connected: false,
+                    signaling_url: state.settings.signaling_url.clone(),
+                    room_code: String::new(),
+                    play_url: String::new(),
+                    host_url: String::new(),
+                    last_error: None,
+                });
+                tokio::select! {
+                    _ = stop_rx.recv() => return,
+                    res = enabled_rx.changed() => {
+                        if res.is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+
             let room = match ensure_room_registered(&state).await {
                 Ok(r) => {
                     let (play_url, host_url) = make_urls(&state.settings.public_site_url, &r);
@@ -379,6 +474,7 @@ pub fn spawn_remote_bridge(state: Arc<AppState>, mut stop_rx: broadcast::Receive
                     state.update_remote_error(false, Some(err));
                     tokio::select! {
                         _ = stop_rx.recv() => break,
+                        _ = enabled_rx.changed() => continue,
                         _ = tokio::time::sleep(backoff) => {}
                     }
                     backoff = (backoff * 2).min(Duration::from_secs(30));
@@ -411,7 +507,8 @@ pub fn spawn_remote_bridge(state: Arc<AppState>, mut stop_rx: broadcast::Receive
                     });
                     state.notify_state_change(false).await;
 
-                    let should_stop = run_connected_loop(&state, ws_stream, &mut stop_rx).await;
+                    let should_stop =
+                        run_connected_loop(&state, ws_stream, &mut stop_rx, &mut enabled_rx).await;
                     state.hub.set_remote_host_tx(None).await;
                     state.update_remote_error(false, None);
                     if should_stop {
@@ -426,6 +523,7 @@ pub fn spawn_remote_bridge(state: Arc<AppState>, mut stop_rx: broadcast::Receive
 
             tokio::select! {
                 _ = stop_rx.recv() => break,
+                _ = enabled_rx.changed() => continue,
                 _ = tokio::time::sleep(backoff) => {}
             }
             backoff = (backoff * 2).min(Duration::from_secs(30));
@@ -439,6 +537,7 @@ async fn run_connected_loop(
         tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
     >,
     stop_rx: &mut broadcast::Receiver<()>,
+    enabled_rx: &mut tokio::sync::watch::Receiver<bool>,
 ) -> bool {
     let (mut sink, mut stream) = ws_stream.split();
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<WsMessage>();
@@ -466,6 +565,7 @@ async fn run_connected_loop(
     let _ = out_tx.send(WsMessage::Text(initial.to_string().into()));
 
     let mut peer_clients: HashMap<String, (u8, String)> = HashMap::new();
+    let mut held_mouse = (false, false, false);
     let mut stream_task: Option<tokio::task::JoinHandle<()>> = None;
     let mut stop_requested = false;
 
@@ -474,6 +574,11 @@ async fn run_connected_loop(
             _ = stop_rx.recv() => {
                 stop_requested = true;
                 break;
+            }
+            _ = enabled_rx.changed() => {
+                if !*enabled_rx.borrow() {
+                    break;
+                }
             }
             incoming = stream.next() => {
                 let text = match incoming {
@@ -516,11 +621,17 @@ async fn run_connected_loop(
                 }
 
                 if msg_type == "peer_left" {
+                    release_held_mouse(&mut held_mouse);
                     if let Some((sn, cid)) = peer_clients.remove(&from) {
                         state.hub.unregister_client(&cid, &format!("remote-{from}")).await;
                         state.slot_manager.mark_disconnected(sn, &cid);
                         state.notify_state_change(false).await;
                     }
+                    continue;
+                }
+
+                if role == "player" && msg_type == "trackpad" {
+                    apply_trackpad_value(&val, &mut held_mouse);
                     continue;
                 }
 
@@ -553,6 +664,7 @@ async fn run_connected_loop(
     if let Some(task) = stream_task.take() {
         task.abort();
     }
+    release_held_mouse(&mut held_mouse);
     for (peer_id, (sn, cid)) in peer_clients.drain() {
         state.hub.unregister_client(&cid, &format!("remote-{peer_id}")).await;
         state.slot_manager.mark_disconnected(sn, &cid);

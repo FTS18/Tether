@@ -134,6 +134,7 @@ pub struct AppState {
     pub http_client: reqwest::Client,
     room_code: String,
     remote_status: RwLock<RemoteStatus>,
+    remote_enabled_tx: tokio::sync::watch::Sender<bool>,
     session: RwLock<SessionState>,
     stop_tx: broadcast::Sender<()>,
 }
@@ -176,6 +177,7 @@ impl AppState {
 
         let raw_code = uuid::Uuid::new_v4().simple().to_string().to_uppercase();
         let room_code = format!("{}-{}", &raw_code[..4], &raw_code[4..8]);
+        let (remote_enabled_tx, _) = tokio::sync::watch::channel(settings.remote_enabled);
 
         Arc::new(Self {
             build_id,
@@ -188,6 +190,7 @@ impl AppState {
                 signaling_url: settings.signaling_url.clone(),
                 ..RemoteStatus::default()
             }),
+            remote_enabled_tx,
             session: RwLock::new(SessionState {
                 auto_mode: true,
                 context_mode: ControlContext::Gameplay,
@@ -368,6 +371,17 @@ impl AppState {
         }
     }
 
+    pub fn set_remote_enabled(&self, enabled: bool) {
+        if let Ok(mut g) = self.remote_status.write() {
+            g.enabled = enabled;
+            if !enabled {
+                g.connected = false;
+                g.last_error = None;
+            }
+        }
+        let _ = self.remote_enabled_tx.send(enabled);
+    }
+
     pub fn remote_status(&self) -> RemoteStatus {
         self.remote_status
             .read()
@@ -494,7 +508,11 @@ impl AppState {
         });
 
         spawn_discovery_service(Arc::clone(self), self.stop_tx.subscribe());
-        spawn_remote_bridge(Arc::clone(self), self.stop_tx.subscribe());
+        spawn_remote_bridge(
+            Arc::clone(self),
+            self.stop_tx.subscribe(),
+            self.remote_enabled_tx.subscribe(),
+        );
 
         let hub_for_has = Arc::clone(&self.hub);
         let hub_for_send = Arc::clone(&self.hub);

@@ -318,6 +318,7 @@ export function ControllerView({ onOpenHost }: ControllerViewProps) {
       {trackpadOpen ? (
         <TrackpadModal
           pin={session.pinValue}
+          streamActive={streamEnabled}
           onClose={() => setTrackpadOpen(false)}
         />
       ) : null}

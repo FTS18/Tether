@@ -13,10 +13,16 @@ const PRESETS: StreamQualityPreset[] = ["720p30", "720p60", "1080p30", "1080p60"
 
 export function RemoteHostView() {
   const initialParams = useMemo(() => {
-    const q = new URLSearchParams(window.location.search);
+    const hash = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : "";
+    const merged = new URLSearchParams(window.location.search);
+    if (hash) {
+      new URLSearchParams(hash).forEach((v, k) => {
+        if (!merged.has(k)) merged.set(k, v);
+      });
+    }
     return {
-      room: (q.get("room") ?? "").toUpperCase(),
-      admin: q.get("admin") ?? "",
+      room: (merged.get("room") ?? "").toUpperCase(),
+      admin: merged.get("admin") ?? "",
     };
   }, []);
 

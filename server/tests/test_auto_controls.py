@@ -95,11 +95,11 @@ def test_waterfall_priority_and_menu_context(tmp_path: Path) -> None:
     cache = AutoLookupCache(tmp_path)
     cache._record_entry(
         LookupCacheEntry(
-            processName="newgame.exe",
+            process_name="newgame.exe",
             title="New Game",
             found=True,
-            fetchedAt=9999999999.0,
-            buttonHints=ButtonHints(south="Vault"),
+            fetched_at=9999999999.0,
+            button_hints=ButtonHints(south="Vault"),
             tips=["A: Vault"],
         )
     )
@@ -114,10 +114,10 @@ def test_waterfall_priority_and_menu_context(tmp_path: Path) -> None:
     store.upsert_binding(
         CreateBindingRequest(
             pattern="newgame.exe",
-            profileId="xbox-standard",
+            profile_id="xbox-standard",
             source="scanned",
             confidence=0.8,
-            buttonHints=ButtonHints(south="Dash"),
+            button_hints=ButtonHints(south="Dash"),
         )
     )
     scanned_res = resolver.resolve(
@@ -137,10 +137,10 @@ def test_waterfall_priority_and_menu_context(tmp_path: Path) -> None:
     store.upsert_binding(
         CreateBindingRequest(
             pattern="newgame.exe",
-            profileId="xbox-standard",
+            profile_id="xbox-standard",
             source="user_override",
             confidence=1.0,
-            buttonHints=ButtonHints(south="Slide"),
+            button_hints=ButtonHints(south="Slide"),
         )
     )
     override_res = resolver.resolve(

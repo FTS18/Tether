@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -26,7 +27,7 @@ def test_settings(tmp_data_dir: Path, tmp_path: Path) -> Settings:
 
 
 @pytest.fixture
-def client(test_settings: Settings) -> TestClient:
+def client(test_settings: Settings) -> Iterator[TestClient]:
     app = create_app(test_settings)
     with TestClient(app) as test_client:
         yield test_client

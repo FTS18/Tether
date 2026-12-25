@@ -34,6 +34,8 @@ const ROOM_CODE_RE = /^[A-Z0-9-]{4,24}$/;
 const TOKEN_MIN_LEN = 16;
 const MAX_ROOM_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_AUDIT_ROWS = 50;
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+const RATE_LIMIT_MAX_ROOMS = 12;
 const BASE32_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 function corsHeaders(request: Request, env: Env): Record<string, string> {
@@ -134,8 +136,30 @@ export class SignalRoom extends DurableObject<Env> {
           event TEXT NOT NULL,
           detail TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS rate_hits (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          ip_hash TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
       `);
     });
+  }
+
+  async checkRoomRateLimit(ipHash: string): Promise<boolean> {
+    const cutoff = Date.now() - RATE_LIMIT_WINDOW_MS;
+    this.ctx.storage.sql.exec("DELETE FROM rate_hits WHERE created_at < ?", cutoff);
+    const row = this.ctx.storage.sql
+      .exec<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM rate_hits WHERE ip_hash = ?", ipHash)
+      .one();
+    if (row.cnt >= RATE_LIMIT_MAX_ROOMS) {
+      return false;
+    }
+    this.ctx.storage.sql.exec(
+      "INSERT INTO rate_hits (ip_hash, created_at) VALUES (?, ?)",
+      ipHash,
+      Date.now(),
+    );
+    return true;
   }
 
   private getMeta(): RoomMetaRow | null {
@@ -498,6 +522,16 @@ export default {
     }
 
     if (url.pathname === "/api/rooms" && request.method === "POST") {
+      const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+      const ipHash = (await sha256Hex(clientIp)).slice(0, 24);
+      const limiter = env.SIGNAL_ROOMS.get(env.SIGNAL_ROOMS.idFromName("__RATE_LIMIT__"));
+      const allowed = await limiter.checkRoomRateLimit(ipHash);
+      if (!allowed) {
+        return Response.json(
+          { error: "Too many room registrations. Try again later." },
+          { status: 429, headers: cors },
+        );
+      }
       let body: CreateRoomBody;
       try {
         body = (await request.json()) as CreateRoomBody;

@@ -114,7 +114,7 @@ impl Settings {
             openai_api_key: env_str("TETHER_OPENAI_API_KEY", ""),
             ollama_url: env_str("TETHER_OLLAMA_URL", "http://127.0.0.1:11434"),
             ollama_model: env_str("TETHER_OLLAMA_MODEL", "llava"),
-            remote_enabled: env_bool("TETHER_REMOTE_ENABLED", true),
+            remote_enabled: env_bool("TETHER_REMOTE_ENABLED", false),
             signaling_url: env_str(
                 "TETHER_SIGNALING_URL",
                 "https://tether-signaling.dubeyananay.workers.dev",

@@ -17,7 +17,10 @@ const NON_GAME_EXES: &[&str] = &[
     "settings.exe",
     "systemsettings.exe",
     "antigravity.exe",
+    "tether.exe",
     "tether-host.exe",
+    "decklink.exe",
+    "decklink-host.exe",
 ];
 
 const GENRE_RULES: &[(&str, f32, &[&str])] = &[
