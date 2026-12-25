@@ -1,0 +1,341 @@
+import { useState } from "react";
+import { RotateCcw, Smartphone } from "lucide-react";
+import {
+  overrideButtonHint,
+  setControlContext,
+  setStreamQuality,
+  togglePromptWatcher,
+  triggerOnlineLookup,
+} from "@/lib/hostApi";
+import { useAudioStream } from "@/hooks/useAudioStream";
+import { useControllerPrefs } from "@/hooks/useControllerPrefs";
+import { useControllerSession } from "@/hooks/useControllerSession";
+import { useFullscreen } from "@/hooks/useFullscreen";
+import { useGyroSteering } from "@/hooks/useGyroSteering";
+import { useInputPump } from "@/hooks/useInputPump";
+import { useInstallPrompt } from "@/hooks/useInstallPrompt";
+import { useLayoutEditor } from "@/hooks/useLayoutEditor";
+import { useStreamPlayer } from "@/hooks/useStreamPlayer";
+import { useWakeLock } from "@/hooks/useWakeLock";
+import { ActionLegendModal } from "@/components/controller/ActionLegendModal";
+import { CenterMoveCard } from "@/components/controller/CenterMoveCard";
+import { ControllerSurface } from "@/components/controller/ControllerSurface";
+import { ControllerToolbar } from "@/components/controller/ControllerToolbar";
+import { HostSwitcherModal } from "@/components/controller/HostSwitcherModal";
+import { InstallModal } from "@/components/controller/InstallModal";
+import { PinModal } from "@/components/controller/PinModal";
+import { QuickRelabelModal } from "@/components/controller/QuickRelabelModal";
+import type { RelabelTarget } from "@/components/controller/QuickRelabelModal";
+import { ScanControlsModal } from "@/components/controller/ScanControlsModal";
+import { StreamBackdrop } from "@/components/controller/StreamBackdrop";
+import { StreamHud } from "@/components/controller/StreamHud";
+import { TrackpadModal } from "@/components/controller/TrackpadModal";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import type { StreamQualityPreset, StreamTransport } from "@/types/session";
+
+interface ControllerViewProps {
+  onOpenHost: () => void;
+}
+
+export function ControllerView({ onOpenHost }: ControllerViewProps) {
+  const prefs = useControllerPrefs();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [relabelMode, setRelabelMode] = useState(false);
+  const [relabelTarget, setRelabelTarget] = useState<RelabelTarget | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [trackpadOpen, setTrackpadOpen] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
+  const [hostSwitchOpen, setHostSwitchOpen] = useState(false);
+  const [streamEnabled, setStreamEnabled] = useState(false);
+  const [streamTransport, setStreamTransport] = useState<
+    StreamTransport | "auto"
+  >("auto");
+  const [streamQuality, setStreamQualityState] =
+    useState<StreamQualityPreset>("720p30");
+  const [overlayOpacity, setOverlayOpacity] = useState(0.75);
+  const [gyroEnabled, setGyroEnabled] = useState(false);
+
+  const session = useControllerSession(prefs.rumbleEnabled);
+  const pump = useInputPump(session.sendInput);
+  const install = useInstallPrompt();
+  const fullscreen = useFullscreen();
+  const stream = useStreamPlayer(streamEnabled, streamTransport);
+  const audio = useAudioStream(prefs.audioEnabled);
+  const editor = useLayoutEditor(session.profile?.id ?? "default");
+  const gyro = useGyroSteering(
+    gyroEnabled && session.profile?.layoutKind === "racing",
+    (state) => pump.setStick("left", state),
+  );
+
+  useWakeLock(session.connection.kind === "active" || streamEnabled);
+
+  const handleQualityChange = (preset: StreamQualityPreset) => {
+    setStreamQualityState(preset);
+    void setStreamQuality(preset).catch(() => undefined);
+  };
+
+  const handleToggleGyro = async () => {
+    if (gyroEnabled) {
+      setGyroEnabled(false);
+      return;
+    }
+    if (await gyro.requestPermission()) setGyroEnabled(true);
+  };
+
+  const handleLookupOnline = () => {
+    if (!session.activeGame.processName || lookupBusy) return;
+    setLookupBusy(true);
+    void triggerOnlineLookup(session.activeGame.processName, session.activeGame.windowTitle)
+      .finally(() => setLookupBusy(false));
+  };
+
+  const handleSaveRelabel = async (key: string, value: string) => {
+    const targetProc = session.activeGame.processName || session.profile?.id || "global";
+    await overrideButtonHint(targetProc, key, value);
+  };
+
+  if (session.pinRequired) {
+    return (
+      <main className="h-full bg-(--bg-canvas)">
+        <PinModal onSubmit={session.submitPin} />
+      </main>
+    );
+  }
+
+  if (!session.profile) {
+    return (
+      <main className="flex h-full items-center justify-center p-6">
+        <EmptyState
+          icon={<Smartphone className="h-7 w-7" strokeWidth={1.5} />}
+          title={
+            session.connection.kind === "error"
+              ? "Could not attach controller"
+              : "Connecting to Tether host"
+          }
+          description={
+            session.connection.kind === "error"
+              ? session.connection.message
+              : "Waiting for slot assignment and active game profile."
+          }
+          action={
+            session.connection.kind === "error" ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => window.location.reload()}
+              >
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                Retry
+              </Button>
+            ) : undefined
+          }
+        />
+      </main>
+    );
+  }
+
+  const latencyMs =
+    session.connection.kind === "active" ? session.connection.latencyMs : null;
+
+  return (
+    <main
+      data-prompt-theme={prefs.promptTheme}
+      className="safe-area-pad relative flex h-dvh flex-col overflow-hidden bg-(--bg-canvas) select-none"
+    >
+      <StreamBackdrop
+        enabled={streamEnabled}
+        videoRef={stream.videoRef}
+        state={stream.state}
+        mjpegUrl={stream.mjpegUrl}
+      />
+
+      {!streamEnabled && !editor.editing ? (
+        <CenterMoveCard
+          profile={session.profile}
+          processName={session.activeGame.processName}
+          followAuto={session.followAuto}
+          autoMeta={session.autoMeta}
+          promptTheme={prefs.promptTheme}
+          hints={session.buttonHints}
+          tips={session.tips}
+          showHints={prefs.showHints}
+        />
+      ) : null}
+
+      <ControllerToolbar
+        slot={session.slot}
+        slotColor={session.slotColor}
+        connection={session.connection}
+        controllerType={session.controllerType}
+        driverKind={session.driverKind}
+        activeProfile={session.profile}
+        profiles={session.profiles}
+        activeGame={session.activeGame}
+        followAuto={session.followAuto}
+        autoMeta={session.autoMeta}
+        relabelMode={relabelMode}
+        lookupBusy={lookupBusy}
+        showHints={prefs.showHints}
+        rumbleEnabled={prefs.rumbleEnabled}
+        showMacros={prefs.showMacros}
+        showHud={prefs.showHud}
+        promptTheme={prefs.promptTheme}
+        audioEnabled={prefs.audioEnabled}
+        audioError={audio.error}
+        editingLayout={editor.editing}
+        updateAvailable={session.updateAvailable}
+        drawerOpen={drawerOpen}
+        showInstallButton={install.platform !== "installed"}
+        isFullscreen={fullscreen.isFullscreen}
+        fullscreenSupported={fullscreen.supported}
+        streamEnabled={streamEnabled}
+        streamState={stream.state}
+        streamTransport={streamTransport}
+        streamQuality={streamQuality}
+        overlayOpacity={overlayOpacity}
+        gyroEnabled={gyroEnabled}
+        gyroError={gyro.error}
+        onOpenLegend={() => {
+          setDrawerOpen(false);
+          setLegendOpen(true);
+        }}
+        onOpenScan={() => {
+          setDrawerOpen(false);
+          setScanOpen(true);
+        }}
+        onLookupOnline={handleLookupOnline}
+        onToggleRelabelMode={() => {
+          setRelabelMode((prev) => !prev);
+          setDrawerOpen(false);
+        }}
+        onChangeContextMode={(mode) => {
+          void setControlContext(mode).catch(() => undefined);
+        }}
+        onToggleWatcher={() => {
+          void togglePromptWatcher(!session.autoMeta.watcherEnabled).catch(() => undefined);
+        }}
+        onOpenTrackpad={() => {
+          setDrawerOpen(false);
+          setTrackpadOpen(true);
+        }}
+        onOpenInstall={() => {
+          setDrawerOpen(false);
+          setInstallOpen(true);
+        }}
+        onToggleFullscreen={() => void fullscreen.toggleFullscreen()}
+        onOpenHostSwitcher={() => {
+          setDrawerOpen(false);
+          setHostSwitchOpen(true);
+        }}
+        onToggleHints={prefs.toggleHints}
+        onToggleRumble={prefs.toggleRumble}
+        onToggleMacros={prefs.toggleMacros}
+        onToggleHud={prefs.toggleHud}
+        onChangePromptTheme={prefs.setPromptTheme}
+        onToggleAudio={prefs.toggleAudio}
+        onToggleEditLayout={() => {
+          editor.setEditing((prev) => !prev);
+          setDrawerOpen(false);
+        }}
+        onToggleStream={() => setStreamEnabled((prev) => !prev)}
+        onToggleDrawer={() => setDrawerOpen((prev) => !prev)}
+        onSwitchHost={onOpenHost}
+        onResetInputs={() => {
+          pump.resetAll();
+          setDrawerOpen(false);
+        }}
+        onChangePreferences={session.updatePreferences}
+        onChangeStreamTransport={setStreamTransport}
+        onChangeStreamQuality={handleQualityChange}
+        onChangeOverlayOpacity={setOverlayOpacity}
+        onToggleGyro={() => void handleToggleGyro()}
+      />
+
+      <ControllerSurface
+        profile={session.profile}
+        controllerType={session.controllerType}
+        promptTheme={prefs.promptTheme}
+        hints={session.buttonHints}
+        tips={session.tips}
+        combos={session.combos}
+        showHints={prefs.showHints}
+        showMacros={prefs.showMacros}
+        opacity={streamEnabled ? overlayOpacity : 1}
+        layout={editor.layout}
+        editingLayout={editor.editing}
+        livePrompts={session.livePrompts}
+        relabelMode={relabelMode}
+        onRelabel={(key, buttonLabel, currentHint) =>
+          setRelabelTarget({ key, buttonLabel, currentHint })
+        }
+        onFinishRelabel={() => setRelabelMode(false)}
+        onUpdateZone={editor.updateZone}
+        onResetLayout={editor.resetLayout}
+        onFinishEditing={() => editor.setEditing(false)}
+        onButton={pump.setButton}
+        onDpad={pump.setDpad}
+        onStick={pump.setStick}
+        onTrigger={pump.setTrigger}
+        onRunCombo={pump.runCombo}
+      />
+
+      {prefs.showHud && streamEnabled ? (
+        <StreamHud stats={stream.stats} latencyMs={latencyMs} />
+      ) : null}
+
+      {legendOpen ? (
+        <ActionLegendModal
+          profile={session.profile}
+          controllerType={session.controllerType}
+          promptTheme={prefs.promptTheme}
+          hints={session.buttonHints}
+          tips={session.tips}
+          activeGame={session.activeGame}
+          onClose={() => setLegendOpen(false)}
+        />
+      ) : null}
+
+      {scanOpen ? (
+        <ScanControlsModal
+          processName={session.activeGame.processName}
+          pendingMacros={session.autoMeta.pendingMacros}
+          onClose={() => setScanOpen(false)}
+        />
+      ) : null}
+
+      {relabelTarget ? (
+        <QuickRelabelModal
+          target={relabelTarget}
+          processName={session.activeGame.processName}
+          onSave={handleSaveRelabel}
+          onClose={() => setRelabelTarget(null)}
+        />
+      ) : null}
+
+      {trackpadOpen ? (
+        <TrackpadModal
+          pin={session.pinValue}
+          onClose={() => setTrackpadOpen(false)}
+        />
+      ) : null}
+
+      {hostSwitchOpen ? (
+        <HostSwitcherModal onClose={() => setHostSwitchOpen(false)} />
+      ) : null}
+
+      {installOpen ? (
+        <InstallModal
+          platform={install.platform}
+          isSecure={install.isSecure}
+          onPromptInstall={() =>
+            void install.promptInstall().then(() => setInstallOpen(false))
+          }
+          onClose={() => setInstallOpen(false)}
+        />
+      ) : null}
+    </main>
+  );
+}

@@ -1,0 +1,49 @@
+# Environments and secrets
+.env
+.env.local
+.env.*.local
+
+# Python
+server/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node & Cloudflare Workers
+client/node_modules/
+client/dist/
+client/.vite/
+signaling/node_modules/
+signaling/.wrangler/
+*.tsbuildinfo
+
+# Rust & compiled binaries
+desktop/src-tauri/target/
+*.exe
+*.apk
+*.msi
+diff.txt
+
+# Runtime state & local certs (never commit private keys)
+server/data/user_bindings.json
+server/data/lookup_cache.json
+desktop/src-tauri/data/
+certs/
+*.pem
+*.key
+*.sans
+logs/
+*.log
+
+# Capacitor Android build artifacts
+client/android/app/build/
+client/android/build/
+client/android/.gradle/
+client/android/local.properties
+client/android/app/src/main/assets/public/
+
+# OS
+Thumbs.db
+.DS_Store

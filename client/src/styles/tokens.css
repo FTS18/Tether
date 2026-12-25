@@ -1,0 +1,66 @@
+:root {
+  --bg-canvas: oklch(15.5% 0.008 255);
+  --bg-surface: oklch(19.8% 0.009 255);
+  --bg-elevated: oklch(24.2% 0.011 255);
+  --bg-well: oklch(13.2% 0.007 255);
+  --bg-pressed: oklch(30.5% 0.014 255);
+
+  --text-primary: oklch(95% 0.005 255);
+  --text-secondary: oklch(82% 0.008 255);
+  --text-muted: oklch(68% 0.01 255);
+
+  --border-subtle: oklch(95% 0.005 255 / 0.08);
+  --border-strong: oklch(95% 0.005 255 / 0.16);
+  --border-active: oklch(71% 0.125 235 / 0.65);
+
+  --accent-primary: oklch(69% 0.13 235);
+  --accent-primary-soft: oklch(69% 0.13 235 / 0.14);
+  --accent-emerald: oklch(70% 0.125 152);
+  --accent-emerald-soft: oklch(70% 0.125 152 / 0.14);
+  --accent-amber: oklch(75% 0.12 72);
+  --accent-amber-soft: oklch(75% 0.12 72 / 0.14);
+  --accent-coral: oklch(66% 0.145 24);
+  --accent-coral-soft: oklch(66% 0.145 24 / 0.14);
+  --accent-rose: oklch(70% 0.11 332);
+
+  --pad-a: oklch(77% 0.135 152);
+  --pad-b: oklch(72% 0.145 24);
+  --pad-x: oklch(76% 0.13 235);
+  --pad-y: oklch(79% 0.125 78);
+
+  --shadow-hardware:
+    0 1px 0 oklch(100% 0 0 / 0.06) inset,
+    0 10px 26px oklch(8% 0.006 255 / 0.45),
+    0 2px 6px oklch(8% 0.006 255 / 0.35);
+
+  --shadow-cap:
+    0 1px 0 oklch(100% 0 0 / 0.09) inset,
+    0 5px 12px oklch(8% 0.006 255 / 0.55);
+
+  --shadow-cap-pressed:
+    0 2px 6px oklch(8% 0.006 255 / 0.55) inset,
+    0 1px 2px oklch(8% 0.006 255 / 0.3);
+
+  --radius-shell: 22px;
+  --radius-card: 18px;
+  --radius-control: 14px;
+  --radius-pill: 9999px;
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Silkscreen", "Pixelify Sans", ui-monospace, monospace;
+  --font-pixel-ui: "Pixelify Sans", "Inter", sans-serif;
+
+  /* Integer multiples of Silkscreen's 8px native grid avoid blurred pixel stems. */
+  --pixel-size-sm: 16px;
+  --pixel-size-md: 24px;
+  --pixel-size-lg: 32px;
+
+  --text-xs: clamp(0.6875rem, 0.65rem + 0.15vw, 0.75rem);
+  --text-sm: clamp(0.8125rem, 0.78rem + 0.15vw, 0.875rem);
+  --text-base: clamp(0.9375rem, 0.9rem + 0.15vw, 1rem);
+  --text-lg: clamp(1.125rem, 1.05rem + 0.3vw, 1.25rem);
+  --text-xl: clamp(1.375rem, 1.22rem + 0.6vw, 1.75rem);
+
+  --space-gutter: clamp(1rem, 3vw, 2rem);
+}

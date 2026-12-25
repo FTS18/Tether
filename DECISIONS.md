@@ -1,0 +1,43 @@
+# Architecture Decisions
+
+## 1. Universal Platform Naming
+The directory stays `wwe-play` as requested, while the runtime application is named **Tether** because the engine targets any Windows game supporting XInput (Xbox 360) or DualShock 4 input.
+
+## 2. Two-Process Local Architecture (FastAPI + Vite/React PWA)
+- **Host server (`server/`)**: Python 3.12 with FastAPI, Pydantic v2, and WebSockets. Chosen for clean Windows integration (`ctypes` foreground window detection, `vgamepad` bindings to ViGEmBus) and straightforward Phase 2 integration with FFmpeg `ddagrab` + `h264_nvenc`.
+- **Client (`client/`)**: React 19 + TypeScript (strict) + Tailwind CSS v4 + Vite. Served statically by FastAPI in production mode so phones connect to a single LAN origin with zero CORS friction.
+
+## 3. Virtual Gamepad Driver Abstraction
+`VirtualGamepad` defines a narrow interface implemented by:
+- `ViGEmXbox360Driver` (`vgamepad.VX360Gamepad`)
+- `ViGEmDualShock4Driver` (`vgamepad.VDS4Gamepad`)
+- `NoopGamepadDriver` (tracks state without emitting OS input when ViGEmBus is absent)
+
+This keeps slot management, WebSocket validation, and UI testing decoupled from kernel driver availability.
+
+## 4. Profile Resolution Strategy
+Foreground window title and executable basename are polled on a background task (default 1 Hz) and matched against built-in presets plus user-persisted bindings in `user_bindings.json`. Matching resolves both **virtual controller type** (`xbox360` or `ds4`) and **touch layout preset** (`standard`, `fighting`, `racing`, `retro`), so phones update glyphs and control geometry automatically when switching games.
+
+## 5. Input Delivery Model
+Touch clients send normalized input snapshots over WebSockets at a 60 Hz cap only when state changes (plus low-rate keepalive), keeping Wi-Fi traffic minimal during idle frames and preventing stuck inputs via server-side heartbeat timeouts that reset and unplug disconnected slots.
+
+## 6. Streaming Transport (Phase 2)
+- Uses a single lazy FFmpeg process (`ddagrab` + `h264_nvenc` ultra-low-latency CBR, falling back to `gdigrab+h264_nvenc` and `gdigrab+libx264`). It starts only when at least one viewer enables streaming and terminates immediately when the last viewer disconnects.
+- Primary transport emits per-frame fragmented MP4 (`ftyp+moov` + `moof+mdat`) over `/ws/stream` for MSE / `ManagedMediaSource` playback over plain LAN HTTP (avoiding HTTPS-only WebCodecs restrictions and heavy WebRTC/PyAV dependencies).
+- Late joiners receive the cached init segment and wait for the next sync (`IDR`) fragment extracted from `trun` sample flags; slow clients drop stale frames and resync on the next keyframe.
+- Fallback transport exposes `/api/stream/mjpeg` for browsers without MSE H.264 support.
+
+## 7. Phased Delivery
+- **Phase 1**: Host server, ViGEmBus driver abstraction, auto-profile watcher, multi-player slot FSM, matte hardware controller PWA, host dashboard with QR pairing and live telemetry.
+- **Phase 2**: Low-latency live screen streaming (`ddagrab` + `h264_nvenc` with `gdigrab`/`libx264` and MJPEG fallbacks) toggled per client with opacity control.
+- **Phase 3**: Full PWA offline shell/service worker, Android APK wrapper (Capacitor/TWA), haptic feedback tuning, and optional gyro steering.
+
+## 8. Native Rust + Tauri v2 Desktop Host (`desktop/src-tauri/`)
+- Replaced the Python runtime requirement with a single ~13 MB stripped native Windows binary (`Tether.exe`) using `axum`, `tokio`, `vigem-client`, `windows-rs` (`Windows.Media.Ocr` directly with zero PowerShell spawn), `wasapi`, `rcgen` / `mkcert` multi-IP TLS, and Tauri v2 WebView2 system tray.
+- Runs dual listeners: `0.0.0.0:8765` (HTTPS for LAN phones/PWA) and `127.0.0.1:8766` (loopback HTTP for the embedded WebView2 dashboard, avoiding local root CA prompts on new PCs).
+- Serves frontend via priority chain: Vite HMR dev proxy (`127.0.0.1:5173` when dev workspace is active) → neighboring `client/dist/` disk hot-reload → embedded `rust-embed` bundle.
+
+## 9. Production Discovery, Setup & Remote Play
+- **LAN auto-discovery:** UDP broadcast beacon/probe on port `45876` paired with native Android Capacitor `TetherDiscoveryPlugin` and `tether://pair` deep links so phones never need manual IP entry.
+- **Public website vs LAN:** Because public HTTPS origins (`*.pages.dev`) cannot directly hit unsigned `http://192.168.x.x` hosts (Mixed Content / Private Network Access), `site/` serves downloads and privacy docs while LAN pairing uses `tether://pair` / direct host HTTPS URL, and WAN remote play uses DTLS-encrypted WebRTC via the optional Cloudflare Workers Durable Objects signaling relay (`signaling/`).
+- **Backup reference:** The earlier FastAPI implementation remains in `server/` alongside its pytest suite for parity comparison.
