@@ -130,10 +130,12 @@ export function HostedPreviewView() {
           </a>
 
           <select
+            id="tether-preset-select"
+            name="preset"
             aria-label="Controller layout preset"
             value={profile.id}
             onChange={(e) => setProfileId(e.target.value)}
-            className="h-8 min-w-0 max-w-38 rounded-full border border-(--border-subtle) bg-(--bg-surface)/90 px-2.5 font-mono text-(length:--text-xs) text-(--text-primary) outline-none focus:border-(--accent-primary)"
+            className="h-8 min-w-28 max-w-44 flex-1 rounded-full border border-(--border-subtle) bg-(--bg-surface)/90 px-2.5 font-mono text-(length:--text-xs) text-(--text-primary) outline-none focus:border-(--accent-primary)"
           >
             {DEMO_PROFILES.map((item) => (
               <option key={item.id} value={item.id}>
@@ -142,10 +144,12 @@ export function HostedPreviewView() {
             ))}
           </select>
 
-          <Badge tone="warning" className="hidden sm:inline-flex">
-            <StatusDot tone="warn" />
-            Preview
-          </Badge>
+          <span className="hidden shrink-0 sm:inline-flex">
+            <Badge tone="warning">
+              <StatusDot tone="warn" />
+              Preview
+            </Badge>
+          </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
