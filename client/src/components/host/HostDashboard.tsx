@@ -3,6 +3,7 @@ import { Gamepad2, Radio, WifiOff } from "lucide-react";
 import { useHostState } from "@/hooks/useHostState";
 import { ActiveGameBar } from "@/components/host/ActiveGameBar";
 import { DriverBanner } from "@/components/host/DriverBanner";
+import { KeyboardSplitterCard } from "@/components/host/KeyboardSplitterCard";
 import { PairingPanel } from "@/components/host/PairingPanel";
 import { ProfileLibrary } from "@/components/host/ProfileLibrary";
 import { SlotList } from "@/components/host/SlotList";
@@ -54,7 +55,7 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
             </Badge>
             <Badge tone="neutral" className="font-mono">
               <Radio className="h-3 w-3" strokeWidth={1.5} />
-              v0.2.0
+              v0.2.3
             </Badge>
           </div>
         </header>
@@ -79,7 +80,7 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
           <EmptyState
             icon={<WifiOff className="h-7 w-7" strokeWidth={1.5} />}
             title="Waiting for Tether Host Server"
-            description="Start the server with .\scripts\start-host.ps1 to manage slots and pair phones."
+            description="Start Tether.exe to manage slots, pair phones, and map keyboards."
           />
         ) : (
           <>
@@ -118,6 +119,7 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
                   profiles={snapshot.profiles}
                   onError={setActionError}
                 />
+                <KeyboardSplitterCard onError={setActionError} />
                 <ProfileLibrary
                   profiles={snapshot.profiles}
                   bindings={snapshot.bindings}

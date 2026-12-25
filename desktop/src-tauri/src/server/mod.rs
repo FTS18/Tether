@@ -1,5 +1,6 @@
 pub mod routes_auto;
 pub mod routes_core;
+pub mod routes_kbd;
 pub mod routes_stream;
 pub mod routes_system;
 pub mod routes_webrtc;
@@ -86,6 +87,7 @@ fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .merge(routes_core::router())
         .merge(routes_auto::router())
+        .merge(routes_kbd::router())
         .merge(routes_stream::router())
         .merge(routes_system::router())
         .merge(routes_webrtc::router())

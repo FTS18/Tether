@@ -4,6 +4,7 @@ pub mod discovery;
 pub mod domain;
 pub mod drivers;
 pub mod input_bridge;
+pub mod kbd_splitter;
 pub mod remote;
 pub mod remote_admin;
 pub mod resolver;
@@ -316,5 +317,38 @@ mod tests {
         assert!(aus[0].starts_with(&[0, 0, 0, 1, 0x67]));
         assert!(aus[0].ends_with(&[0, 0, 0, 1, 0x65, 0x88]));
         assert_eq!(aus[1], vec![0, 0, 0, 1, 0x41, 0x9A]);
+    }
+
+    #[test]
+    fn keyboard_splitter_maps_wasd_diagonals_and_panic_combo() {
+        use super::domain::ButtonName;
+        use super::kbd_splitter::keymap::*;
+
+        let mut ks = KeyboardState::default();
+        ks.set_key(VK_W, true);
+        ks.set_key(VK_D, true);
+        ks.set_key(VK_SPACE, true);
+        ks.set_key(VK_K, true);
+        let snap = ks.to_snapshot();
+        assert!((snap.left_stick.x - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.01);
+        assert!((snap.left_stick.y - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.01);
+        assert_eq!(snap.rt, 1.0);
+        assert!(snap.buttons.contains(&ButtonName::South));
+        assert!(!ks.is_panic_combo());
+
+        ks.set_key(VK_LCONTROL, true);
+        ks.set_key(VK_LMENU, true);
+        ks.set_key(VK_LSHIFT, true);
+        assert!(ks.is_panic_combo());
+        ks.clear();
+        assert!(!ks.is_panic_combo());
+    }
+
+    #[test]
+    fn keyboard_friendly_name_classifies_bus() {
+        use super::kbd_splitter::devices::friendly_keyboard_name;
+        assert!(friendly_keyboard_name(r"\\?\HID#VID_046D&PID_C31C#6&abc", 2).starts_with("HID Keyboard 2"));
+        assert!(friendly_keyboard_name(r"\\?\USB#VID_1532&PID_0221#5&xyz", 1).starts_with("USB Keyboard 1"));
+        assert_eq!(friendly_keyboard_name(r"\\?\ACPI#PNP0303#0", 1), "Built-in Keyboard 1");
     }
 }

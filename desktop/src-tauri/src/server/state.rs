@@ -16,6 +16,7 @@ use crate::domain::{
     ControlContext, ControllerType, ForegroundWindowInfo, PromptPulseItem, ResolvedProfile,
 };
 use crate::drivers::GamepadDriverFactory;
+use crate::kbd_splitter::KeyboardSplitterManager;
 use crate::resolver::ProfileResolver;
 use crate::server::routes_webrtc::SignalingRooms;
 use crate::slots::SlotManager;
@@ -126,6 +127,7 @@ pub struct AppState {
     pub lookup_cache: Arc<AutoLookupCache>,
     pub resolver: Arc<ProfileResolver>,
     pub slot_manager: Arc<SlotManager>,
+    pub kbd_splitter: Arc<KeyboardSplitterManager>,
     pub stream_manager: Arc<StreamManager>,
     pub audio_manager: Arc<AudioLoopbackManager>,
     pub prompt_watcher: Arc<HudPromptWatcher>,
@@ -161,6 +163,7 @@ impl AppState {
             settings.max_players,
             settings.heartbeat_timeout_secs,
         ));
+        let kbd_splitter = KeyboardSplitterManager::new(Arc::clone(&slot_manager));
         let stream_manager = StreamManager::new(settings.clone());
         let audio_manager = AudioLoopbackManager::new(settings.audio_enabled);
         let prompt_watcher = Arc::new(HudPromptWatcher::new(settings.clone()));
@@ -207,6 +210,7 @@ impl AppState {
             lookup_cache,
             resolver,
             slot_manager,
+            kbd_splitter,
             stream_manager,
             audio_manager,
             prompt_watcher,
@@ -507,6 +511,7 @@ impl AppState {
             }
         });
 
+        self.kbd_splitter.start_listener();
         spawn_discovery_service(Arc::clone(self), self.stop_tx.subscribe());
         spawn_remote_bridge(
             Arc::clone(self),
@@ -562,6 +567,7 @@ impl AppState {
 
     pub async fn shutdown(&self) {
         let _ = self.stop_tx.send(());
+        self.kbd_splitter.unlock_all();
         self.prompt_watcher.shutdown();
         self.audio_manager.shutdown();
         self.stream_manager.shutdown().await;
