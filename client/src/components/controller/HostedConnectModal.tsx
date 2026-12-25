@@ -2,60 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Copy, ExternalLink, Info, Radio, Smartphone, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { copyText, DEFAULT_LAN_HOST, parseLanTarget } from "@/lib/lanTarget";
 
 interface HostedConnectModalProps {
   initialRoom: string;
   onClose: () => void;
 }
 
-const HOST_REGEX = /^[a-zA-Z0-9.-]+$/;
-const DEFAULT_HOST = "192.168.1.2:8765";
 const COPIED_RESET_MS = 1800;
 
-function parseLanTarget(raw: string): { url: string; deepLink: string } | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  try {
-    const parsed = new URL(normalized);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    if (!HOST_REGEX.test(parsed.hostname)) return null;
-    const port = parsed.port || "8765";
-    const portNum = Number(port);
-    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return null;
-    const scheme = parsed.protocol === "http:" ? "http" : "https";
-    return {
-      url: `${scheme}://${parsed.hostname}:${portNum}/play`,
-      deepLink: `tether://pair?host=${encodeURIComponent(parsed.hostname)}&port=${portNum}&scheme=${scheme}`,
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function copyText(text: string): Promise<boolean> {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fall through to selection copy for restricted WebViews.
-    }
-  }
-  const el = document.createElement("textarea");
-  el.value = text;
-  el.setAttribute("readonly", "");
-  el.style.position = "fixed";
-  el.style.opacity = "0";
-  document.body.appendChild(el);
-  el.select();
-  const ok = document.execCommand("copy");
-  el.remove();
-  return ok;
-}
-
 export function HostedConnectModal({ initialRoom, onClose }: HostedConnectModalProps) {
-  const [hostInput, setHostInput] = useState(DEFAULT_HOST);
+  const [hostInput, setHostInput] = useState(DEFAULT_LAN_HOST);
   const [whyOpen, setWhyOpen] = useState(false);
   const [betaOpen, setBetaOpen] = useState(Boolean(initialRoom));
   const [copied, setCopied] = useState(false);
@@ -104,7 +61,7 @@ export function HostedConnectModal({ initialRoom, onClose }: HostedConnectModalP
   };
 
   const handleCopyHost = async () => {
-    const target = hostInput.trim() || DEFAULT_HOST;
+    const target = hostInput.trim() || DEFAULT_LAN_HOST;
     const ok = await copyText(target);
     if (!ok) return;
     setCopied(true);
@@ -202,7 +159,7 @@ export function HostedConnectModal({ initialRoom, onClose }: HostedConnectModalP
                 setHostInput(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder={DEFAULT_HOST}
+              placeholder={DEFAULT_LAN_HOST}
               className="min-w-0 flex-1 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2 font-mono text-(length:--text-sm) text-(--text-primary) outline-none focus:border-(--accent-primary)"
             />
             <button

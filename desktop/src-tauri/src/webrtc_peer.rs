@@ -77,6 +77,28 @@ impl WebRtcPeerManager {
     }
 }
 
+/// Pick the local candidate whose address family and /24 prefix best match the remote peer.
+pub fn select_local_dest(remote: SocketAddr, locals: &[SocketAddr], fallback: SocketAddr) -> SocketAddr {
+    if let IpAddr::V4(r) = remote.ip() {
+        let ro = r.octets();
+        if let Some(exact24) = locals.iter().find(|addr| {
+            matches!(addr.ip(), IpAddr::V4(l) if l.octets()[..3] == ro[..3])
+        }) {
+            return *exact24;
+        }
+        if let Some(exact16) = locals.iter().find(|addr| {
+            matches!(addr.ip(), IpAddr::V4(l) if l.octets()[..2] == ro[..2])
+        }) {
+            return *exact16;
+        }
+    }
+    locals
+        .iter()
+        .find(|addr| addr.is_ipv4() == remote.is_ipv4())
+        .copied()
+        .unwrap_or(fallback)
+}
+
 async fn run_peer(
     peer_id: String,
     offer_sdp: String,
@@ -94,13 +116,14 @@ async fn run_peer(
 
     let mut rtc = Rtc::new(Instant::now());
     let ips = state.lan_ips.read().map(|v| v.clone()).unwrap_or_default();
-    let mut local_addr_for_recv = SocketAddr::from(([127, 0, 0, 1], local_port));
+    let fallback_addr = SocketAddr::from(([127, 0, 0, 1], local_port));
+    let mut local_addrs: Vec<SocketAddr> = Vec::new();
     for ip_str in &ips {
         if let Ok(ip) = ip_str.parse::<IpAddr>() {
             let addr = SocketAddr::new(ip, local_port);
             if let Ok(cand) = Candidate::host(addr, Protocol::Udp) {
                 rtc.add_local_candidate(cand);
-                local_addr_for_recv = addr;
+                local_addrs.push(addr);
             }
         }
     }
@@ -170,7 +193,7 @@ async fn run_peer(
                         let rx = Receive {
                             proto: Protocol::Udp,
                             source: src,
-                            destination: local_addr_for_recv,
+                            destination: select_local_dest(src, &local_addrs, fallback_addr),
                             contents,
                         };
                         let _ = rtc.handle_input(Input::Receive(Instant::now(), rx));

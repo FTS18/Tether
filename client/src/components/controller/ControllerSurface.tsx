@@ -1,4 +1,4 @@
-import type { ButtonName, ControllerType, StickState } from "@/types/controller";
+import type { ButtonName, ControllerType, StickState, TouchPointInput } from "@/types/controller";
 import type { ButtonHints, ControllerProfile, MacroCombo } from "@/types/profile";
 import type { PromptTheme } from "@/components/controller/PromptGlyphPack";
 import type { LayoutMap, LayoutZoneId, ZoneTransform } from "@/hooks/useLayoutEditor";
@@ -6,6 +6,7 @@ import { ActionCluster } from "@/components/controller/ActionCluster";
 import { AnalogStick } from "@/components/controller/AnalogStick";
 import { DPad } from "@/components/controller/DPad";
 import { DraggableZone } from "@/components/controller/DraggableZone";
+import { Ds4Touchpad } from "@/components/controller/Ds4Touchpad";
 import { MacroStrip } from "@/components/controller/MacroStrip";
 import { SystemButtons } from "@/components/controller/SystemButtons";
 import { TriggerCluster } from "@/components/controller/TriggerCluster";
@@ -34,6 +35,7 @@ interface ControllerSurfaceProps {
   onDpad: (dirs: ButtonName[]) => void;
   onStick: (side: "left" | "right", state: StickState) => void;
   onTrigger: (side: "lt" | "rt", value: number) => void;
+  onTouch?: (touch: TouchPointInput | null) => void;
   onRunCombo: (combo: MacroCombo) => void;
 }
 
@@ -229,6 +231,9 @@ export function ControllerSurface(props: ControllerSurfaceProps) {
         {profile.features.systemButtons ? (
           <div className="flex flex-col items-center gap-2 sm:pt-1">
             <SystemButtons labels={profile.buttonLabels} onButton={props.onButton} />
+            {controllerType === "ds4" && props.onTouch && !editingLayout ? (
+              <Ds4Touchpad onTouch={props.onTouch} />
+            ) : null}
             {props.showMacros && !editingLayout ? (
               <MacroStrip combos={props.combos} onRunCombo={props.onRunCombo} />
             ) : null}

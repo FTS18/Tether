@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import type { ButtonName, InputSnapshot, StickState } from "@/types/controller";
+import type { ButtonName, InputSnapshot, StickState, TouchPointInput } from "@/types/controller";
 import { EMPTY_INPUT_SNAPSHOT } from "@/types/controller";
 import type { MacroCombo } from "@/types/profile";
 
@@ -7,7 +7,16 @@ const SEND_INTERVAL_MS = 16;
 
 function serializeSnapshot(state: InputSnapshot): string {
   const buttons = [...state.buttons].sort().join(",");
-  return `${buttons}|${state.left_stick.x.toFixed(3)},${state.left_stick.y.toFixed(3)}|${state.right_stick.x.toFixed(3)},${state.right_stick.y.toFixed(3)}|${state.lt.toFixed(3)}|${state.rt.toFixed(3)}`;
+  const touchKey = state.touch
+    ? `${state.touch.active ? 1 : 0}:${state.touch.click ? 1 : 0}:${state.touch.x.toFixed(3)}:${state.touch.y.toFixed(3)}`
+    : "-";
+  const gyroKey = state.gyro
+    ? `${state.gyro[0].toFixed(1)},${state.gyro[1].toFixed(1)},${state.gyro[2].toFixed(1)}`
+    : "-";
+  const accelKey = state.accel
+    ? `${state.accel[0].toFixed(2)},${state.accel[1].toFixed(2)},${state.accel[2].toFixed(2)}`
+    : "-";
+  return `${buttons}|${state.left_stick.x.toFixed(3)},${state.left_stick.y.toFixed(3)}|${state.right_stick.x.toFixed(3)},${state.right_stick.y.toFixed(3)}|${state.lt.toFixed(3)}|${state.rt.toFixed(3)}|${touchKey}|${gyroKey}|${accelKey}`;
 }
 
 export function useInputPump(onSend: (state: InputSnapshot) => void) {
@@ -15,6 +24,9 @@ export function useInputPump(onSend: (state: InputSnapshot) => void) {
   const leftStickRef = useRef<StickState>({ x: 0, y: 0 });
   const rightStickRef = useRef<StickState>({ x: 0, y: 0 });
   const triggersRef = useRef<{ lt: number; rt: number }>({ lt: 0, rt: 0 });
+  const touchRef = useRef<TouchPointInput | null>(null);
+  const gyroRef = useRef<[number, number, number] | null>(null);
+  const accelRef = useRef<[number, number, number] | null>(null);
   const lastSerializedRef = useRef<string>("");
   const dirtyRef = useRef<boolean>(false);
   const onSendRef = useRef(onSend);
@@ -24,13 +36,17 @@ export function useInputPump(onSend: (state: InputSnapshot) => void) {
   }, [onSend]);
 
   const buildSnapshot = useCallback((): InputSnapshot => {
-    return {
+    const snap: InputSnapshot = {
       buttons: Array.from(pressedButtonsRef.current),
       left_stick: { ...leftStickRef.current },
       right_stick: { ...rightStickRef.current },
       lt: triggersRef.current.lt,
       rt: triggersRef.current.rt,
     };
+    if (touchRef.current) snap.touch = { ...touchRef.current };
+    if (gyroRef.current) snap.gyro = [...gyroRef.current] as [number, number, number];
+    if (accelRef.current) snap.accel = [...accelRef.current] as [number, number, number];
+    return snap;
   }, []);
 
   const flush = useCallback(() => {
@@ -57,6 +73,9 @@ export function useInputPump(onSend: (state: InputSnapshot) => void) {
       leftStickRef.current = { x: 0, y: 0 };
       rightStickRef.current = { x: 0, y: 0 };
       triggersRef.current = { lt: 0, rt: 0 };
+      touchRef.current = null;
+      gyroRef.current = null;
+      accelRef.current = null;
       dirtyRef.current = true;
       flush();
     };
@@ -127,11 +146,34 @@ export function useInputPump(onSend: (state: InputSnapshot) => void) {
     }
   }, [flush]);
 
+  const setTouch = useCallback(
+    (touch: TouchPointInput | null) => {
+      touchRef.current = touch;
+      dirtyRef.current = true;
+      if (!touch || touch.click) {
+        flush();
+      }
+    },
+    [flush],
+  );
+
+  const setMotion = useCallback(
+    (gyro: [number, number, number], accel: [number, number, number]) => {
+      gyroRef.current = gyro;
+      accelRef.current = accel;
+      dirtyRef.current = true;
+    },
+    [],
+  );
+
   const resetAll = useCallback(() => {
     pressedButtonsRef.current.clear();
     leftStickRef.current = { x: 0, y: 0 };
     rightStickRef.current = { x: 0, y: 0 };
     triggersRef.current = { lt: 0, rt: 0 };
+    touchRef.current = null;
+    gyroRef.current = null;
+    accelRef.current = null;
     lastSerializedRef.current = "";
     onSendRef.current(EMPTY_INPUT_SNAPSHOT);
   }, []);
@@ -165,5 +207,5 @@ export function useInputPump(onSend: (state: InputSnapshot) => void) {
     [flush],
   );
 
-  return { setButton, setDpad, setStick, setTrigger, resetAll, runCombo };
+  return { setButton, setDpad, setStick, setTrigger, setTouch, setMotion, resetAll, runCombo };
 }

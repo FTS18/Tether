@@ -250,4 +250,24 @@ mod tests {
             .expect("accept_offer failed");
         assert!(answer.to_sdp_string().contains("webrtc-datachannel"));
     }
+
+    #[test]
+    fn webrtc_select_local_dest_prefers_matching_subnet() {
+        use std::net::SocketAddr;
+        let locals: Vec<SocketAddr> = vec![
+            "192.168.1.10:50000".parse().unwrap(),
+            "10.253.237.37:50000".parse().unwrap(),
+        ];
+        let fallback: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+        let peer_lan: SocketAddr = "192.168.1.44:61234".parse().unwrap();
+        let peer_hotspot: SocketAddr = "10.253.237.99:55112".parse().unwrap();
+        assert_eq!(
+            super::webrtc_peer::select_local_dest(peer_lan, &locals, fallback),
+            "192.168.1.10:50000".parse::<SocketAddr>().unwrap()
+        );
+        assert_eq!(
+            super::webrtc_peer::select_local_dest(peer_hotspot, &locals, fallback),
+            "10.253.237.37:50000".parse::<SocketAddr>().unwrap()
+        );
+    }
 }

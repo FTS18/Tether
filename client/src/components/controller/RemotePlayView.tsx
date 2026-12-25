@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Maximize2, Minimize2, MonitorPlay, MousePointer2, VideoOff } from "lucide-react";
+import { ArrowLeft, Maximize2, Minimize2, MonitorPlay, MousePointer2, SlidersHorizontal, VideoOff } from "lucide-react";
 import { CenterMoveCard } from "@/components/controller/CenterMoveCard";
 import { ControllerSurface } from "@/components/controller/ControllerSurface";
 import { PinModal } from "@/components/controller/PinModal";
+import { RemoteMenuDrawer } from "@/components/controller/RemoteMenuDrawer";
 import { TrackpadModal } from "@/components/controller/TrackpadModal";
 import type { TrackpadCommand } from "@/lib/trackpadMath";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusDot } from "@/components/ui/StatusDot";
+import { useControllerPrefs } from "@/hooks/useControllerPrefs";
 import { useFullscreen } from "@/hooks/useFullscreen";
+import { useGyroSteering } from "@/hooks/useGyroSteering";
 import { useInputPump } from "@/hooks/useInputPump";
 import { DEFAULT_LAYOUT_MAP } from "@/hooks/useLayoutEditor";
 import { useWakeLock } from "@/hooks/useWakeLock";
@@ -55,7 +58,16 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
   const [autoMeta, setAutoMeta] = useState<AutoLabelMeta>(DEFAULT_AUTO_META);
   const [streamEnabled, setStreamEnabled] = useState(false);
   const [trackpadOpen, setTrackpadOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [followAuto, setFollowAuto] = useState(true);
+  const [gyroEnabled, setGyroEnabled] = useState(false);
   const [frameUrl, setFrameUrl] = useState<string | null>(null);
+  const prefs = useControllerPrefs();
+  const rumbleEnabledRef = useRef(prefs.rumbleEnabled);
+
+  useEffect(() => {
+    rumbleEnabledRef.current = prefs.rumbleEnabled;
+  }, [prefs.rumbleEnabled]);
 
   const sendTrackpad = useCallback((payload: TrackpadCommand) => {
     const ws = wsRef.current;
@@ -63,6 +75,18 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
       ws.send(JSON.stringify({ ...payload, type: "trackpad", action: payload.type }));
     }
   }, []);
+
+  const sendPreferences = useCallback(
+    (patch: { controllerType?: ControllerType; followAuto?: boolean }) => {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "set_preferences", ...patch }));
+      }
+      if (typeof patch.followAuto === "boolean") setFollowAuto(patch.followAuto);
+      if (patch.controllerType) setControllerType(patch.controllerType);
+    },
+    [],
+  );
 
   const fullscreen = useFullscreen();
   useWakeLock(status === "active" || streamEnabled);
@@ -81,6 +105,23 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
   }, []);
 
   const pump = useInputPump(sendInput);
+  const isRacing = profile?.layoutKind === "racing";
+  const isDs4 = controllerType === "ds4";
+  const gyro = useGyroSteering(
+    gyroEnabled && (isRacing || isDs4),
+    (state) => {
+      if (isRacing) pump.setStick("left", state);
+    },
+    isDs4 ? pump.setMotion : undefined,
+  );
+
+  const handleToggleGyro = async () => {
+    if (gyroEnabled) {
+      setGyroEnabled(false);
+      return;
+    }
+    if (await gyro.requestPermission()) setGyroEnabled(true);
+  };
 
   const sendJoin = useCallback((ws: WebSocket) => {
     ws.send(
@@ -129,7 +170,7 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
             if (msg.type === "pong" && typeof msg.ts === "number") {
               setLatencyMs(Math.max(1, Math.round(performance.now() - msg.ts)));
             } else if (msg.type === "rumble" && typeof msg.large === "number" && typeof msg.small === "number") {
-              triggerRumble(msg.large, msg.small);
+              if (rumbleEnabledRef.current) triggerRumble(msg.large, msg.small);
             }
           } catch {
             // Ignore malformed DC frames.
@@ -209,7 +250,7 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
             setActiveGame(msg.activeGame.processName || msg.activeGame.windowTitle);
             if (msg.autoMeta) setAutoMeta(msg.autoMeta);
           } else if (msg.type === "rumble") {
-            triggerRumble(msg.large, msg.small);
+            if (rumbleEnabledRef.current) triggerRumble(msg.large, msg.small);
           } else if (msg.type === "pong") {
             setLatencyMs(Math.max(1, Math.round(performance.now() - msg.ts)));
           } else if (msg.type === "error") {
@@ -330,7 +371,7 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
           promptTheme="modern"
           hints={buttonHints}
           tips={tips}
-          showHints={true}
+          showHints={prefs.showHints}
           footerHint={
             driverKind === "vigem"
               ? `Live remote relay · ${roomCode}`
@@ -397,6 +438,14 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
               <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.5} />
             )}
           </button>
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open remote controller menu"
+            className="inline-flex items-center justify-center rounded-full border border-(--border-subtle) bg-(--bg-surface)/90 p-1.5 text-(--text-secondary)"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} />
+          </button>
         </div>
       </header>
 
@@ -407,8 +456,8 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
         hints={buttonHints}
         tips={tips}
         combos={combos}
-        showHints={true}
-        showMacros={combos.length > 0}
+        showHints={prefs.showHints}
+        showMacros={prefs.showMacros && combos.length > 0}
         opacity={streamEnabled ? 0.72 : 1}
         layout={DEFAULT_LAYOUT_MAP}
         editingLayout={false}
@@ -423,8 +472,39 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
         onDpad={pump.setDpad}
         onStick={pump.setStick}
         onTrigger={pump.setTrigger}
+        onTouch={pump.setTouch}
         onRunCombo={pump.runCombo}
       />
+
+      {menuOpen ? (
+        <RemoteMenuDrawer
+          roomCode={roomCode}
+          controllerType={controllerType}
+          followAuto={followAuto}
+          showHints={prefs.showHints}
+          showMacros={prefs.showMacros}
+          rumbleEnabled={prefs.rumbleEnabled}
+          gyroEnabled={gyroEnabled}
+          isRacing={Boolean(isRacing)}
+          gyroError={gyro.error}
+          p2pActive={p2pActive}
+          onChangeDevice={(kind) => sendPreferences({ controllerType: kind, followAuto: false })}
+          onSetFollowAuto={(follow) => sendPreferences({ followAuto: follow })}
+          onToggleHints={prefs.toggleHints}
+          onToggleMacros={prefs.toggleMacros}
+          onToggleRumble={prefs.toggleRumble}
+          onToggleGyro={() => void handleToggleGyro()}
+          onOpenTrackpad={() => {
+            setMenuOpen(false);
+            setTrackpadOpen(true);
+          }}
+          onResetInputs={() => {
+            pump.resetAll();
+            setMenuOpen(false);
+          }}
+          onClose={() => setMenuOpen(false)}
+        />
+      ) : null}
 
       {trackpadOpen ? (
         <TrackpadModal

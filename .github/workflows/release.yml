@@ -18,8 +18,8 @@ jobs:
     name: Build Windows Installer & Exe
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -41,7 +41,7 @@ jobs:
           Get-ChildItem "target/release/bundle/nsis/*.exe" | ForEach-Object {
             Copy-Item $_.FullName "$env:GITHUB_WORKSPACE/release-assets/$($_.Name)" -Force
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: windows-assets
           path: release-assets/*
@@ -50,8 +50,8 @@ jobs:
     name: Build Android APK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -84,7 +84,7 @@ jobs:
           ./gradlew assembleDebug
           mkdir -p "$GITHUB_WORKSPACE/android-assets"
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/android-assets/Tether-${TAG_NAME}.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: android-assets
           path: android-assets/*
@@ -94,7 +94,7 @@ jobs:
     needs: [build-windows, build-android]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           path: dist-assets
           merge-multiple: true

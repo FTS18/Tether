@@ -65,9 +65,14 @@ export function ControllerView({ onOpenHost }: ControllerViewProps) {
   const stream = useStreamPlayer(streamEnabled, streamTransport);
   const audio = useAudioStream(prefs.audioEnabled);
   const editor = useLayoutEditor(session.profile?.id ?? "default");
+  const isRacing = session.profile?.layoutKind === "racing";
+  const isDs4 = session.controllerType === "ds4";
   const gyro = useGyroSteering(
-    gyroEnabled && session.profile?.layoutKind === "racing",
-    (state) => pump.setStick("left", state),
+    gyroEnabled && (isRacing || isDs4),
+    (state) => {
+      if (isRacing) pump.setStick("left", state);
+    },
+    isDs4 ? pump.setMotion : undefined,
   );
 
   useWakeLock(session.connection.kind === "active" || streamEnabled);
@@ -279,6 +284,7 @@ export function ControllerView({ onOpenHost }: ControllerViewProps) {
         onDpad={pump.setDpad}
         onStick={pump.setStick}
         onTrigger={pump.setTrigger}
+        onTouch={pump.setTouch}
         onRunCombo={pump.runCombo}
       />
 

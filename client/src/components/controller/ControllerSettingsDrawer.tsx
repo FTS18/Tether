@@ -295,8 +295,12 @@ export function ControllerSettingsDrawer(props: ControllerSettingsDrawerProps) {
                   ))}
                 </div>
               </div>
-              {activeProfile.layoutKind === "racing" ? (
-                <SwitchRow label="Gyro Steering" checked={props.gyroEnabled} onToggle={props.onToggleGyro} />
+              {activeProfile.layoutKind === "racing" || controllerType === "ds4" ? (
+                <SwitchRow
+                  label={activeProfile.layoutKind === "racing" ? "Gyro Steering" : "6-Axis Gyro"}
+                  checked={props.gyroEnabled}
+                  onToggle={props.onToggleGyro}
+                />
               ) : null}
 
               {props.streamEnabled ? (
