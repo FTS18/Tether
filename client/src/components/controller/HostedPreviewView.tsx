@@ -81,9 +81,10 @@ export function HostedPreviewView() {
         hints={profile.buttonHints}
         tips={profile.tips}
         showHints={true}
+        footerHint="Preview mode — tap Connect PC to pair with Windows"
       />
 
-      <header className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-3 pt-2.5 sm:px-5">
+      <header className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-3 pt-2.5 pb-2 sm:px-5">
         <div className="flex items-center gap-2">
           <a
             href="/"

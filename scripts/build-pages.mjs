@@ -34,10 +34,28 @@ run("npx", ["vite", "build", "--outDir", playOutDir], clientDir, {
   VITE_HOSTED_WEB: "1",
 });
 
-// Cloudflare Pages SPA fallback for /play and security headers.
+// Rewrite manifest URLs for the /play/ subpath without mutating the LAN/APK manifest.
+const manifestPath = path.join(playOutDir, "manifest.webmanifest");
+if (fs.existsSync(manifestPath)) {
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  manifest.id = "/play/";
+  manifest.start_url = "/play/";
+  manifest.scope = "/play/";
+  if (Array.isArray(manifest.icons)) {
+    manifest.icons = manifest.icons.map((icon) => ({
+      ...icon,
+      src: typeof icon.src === "string" && icon.src.startsWith("/")
+        ? `/play${icon.src}`
+        : icon.src,
+    }));
+  }
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+}
+
+// Cloudflare Pages automatically serves /play/index.html for /play without wildcard loop rules.
 fs.writeFileSync(
   path.join(outDir, "_redirects"),
-  "/play /play/index.html 200\n/play/* /play/index.html 200\n",
+  "",
   "utf8",
 );
 

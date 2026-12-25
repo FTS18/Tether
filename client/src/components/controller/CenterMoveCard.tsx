@@ -11,6 +11,7 @@ interface CenterMoveCardProps {
   hints: ControllerProfile["buttonHints"];
   tips: string[];
   showHints: boolean;
+  footerHint?: string;
 }
 
 export function CenterMoveCard({
@@ -22,6 +23,7 @@ export function CenterMoveCard({
   hints,
   tips,
   showHints,
+  footerHint = "Tap Stream for host preview",
 }: CenterMoveCardProps) {
   const entries = showHints ? buildMoveCardEntries(tips, hints, profile.buttonLabels, 10) : [];
   const identity = processName
@@ -86,7 +88,7 @@ export function CenterMoveCard({
         ) : null}
 
         <span className="text-[10px] text-(--text-muted) opacity-45">
-          Tap Stream for host preview
+          {footerHint}
         </span>
       </div>
     </div>
