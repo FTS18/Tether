@@ -40,6 +40,8 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
   const seqRef = useRef(0);
   const pinRef = useRef("");
   const lastBlobUrlRef = useRef<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [webrtcVideoLive, setWebrtcVideoLive] = useState(false);
 
   const [status, setStatus] = useState<"connecting" | "active" | "offline" | "error">("connecting");
   const [p2pActive, setP2pActive] = useState(false);
@@ -135,6 +137,7 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
   }, []);
 
   useEffect(() => {
+    const videoEl = videoRef.current;
     let disposed = false;
     let pingTimer: number | null = null;
     let retryTimer: number | null = null;
@@ -154,6 +157,16 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
           iceServers: [{ urls: ["stun:stun.l.google.com:19302"] }],
         });
         pcRef.current = pc;
+        pc.addTransceiver("video", { direction: "recvonly" });
+        pc.ontrack = (ev) => {
+          if (disposed || ev.track.kind !== "video") return;
+          const mediaStream = ev.streams[0] ?? new MediaStream([ev.track]);
+          if (videoRef.current) {
+            videoRef.current.srcObject = mediaStream;
+            void videoRef.current.play().catch(() => undefined);
+          }
+          setWebrtcVideoLive(true);
+        };
         const dc = pc.createDataChannel("gamepad", { ordered: false, maxRetransmits: 0 });
         dcRef.current = dc;
         dc.onopen = () => {
@@ -284,6 +297,8 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
       if (pingTimer) window.clearInterval(pingTimer);
       if (retryTimer) window.clearTimeout(retryTimer);
       if (lastBlobUrlRef.current) URL.revokeObjectURL(lastBlobUrlRef.current);
+      if (videoEl) videoEl.srcObject = null;
+      setWebrtcVideoLive(false);
       dcRef.current?.close();
       pcRef.current?.close();
       dcRef.current = null;
@@ -356,7 +371,18 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
       data-prompt-theme="modern"
       className="safe-area-pad relative flex h-dvh flex-col overflow-hidden bg-(--bg-canvas) select-none"
     >
-      {streamEnabled && frameUrl ? (
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted
+        className={
+          streamEnabled && webrtcVideoLive
+            ? "pointer-events-none fixed inset-0 z-0 h-full w-full object-contain opacity-95"
+            : "hidden"
+        }
+      />
+      {streamEnabled && webrtcVideoLive ? null : streamEnabled && frameUrl ? (
         <img
           src={frameUrl}
           alt="Live PC screen preview"

@@ -597,6 +597,7 @@ async fn run_connected_loop(
 
                 if msg_type == "stream_demand" {
                     let viewers = val.get("viewers").and_then(Value::as_u64).unwrap_or(0);
+                    webrtc_mgr.set_video_all(viewers > 0);
                     if viewers > 0 && stream_task.is_none() {
                         let mut preview_settings = state.settings.clone();
                         preview_settings.stream_width = preview_settings.stream_width.min(960);

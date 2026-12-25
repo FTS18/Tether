@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 use str0m::change::SdpOffer;
+use str0m::format::Codec;
+use str0m::media::{MediaKind, MediaTime, Mid, Pt};
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, Input, Output, Rtc};
 use tokio::net::UdpSocket;
@@ -14,16 +16,23 @@ use tracing::{info, warn};
 
 use crate::domain::ClientMessage;
 use crate::server::state::AppState;
+use crate::streaming::h264::spawn_h264_stream;
+use crate::stun::discover_srflx_addr;
+
+const DEFAULT_STUN_HOST: &str = "stun.l.google.com:19302";
+const STUN_TIMEOUT: Duration = Duration::from_millis(600);
 
 pub enum PeerSignal {
     Ice(String),
     SendData(String),
+    SetVideo(bool),
     Close,
 }
 
-/// Manages real str0m Sans-IO WebRTC DataChannel peers (DTLS + SCTP over UDP).
+/// Manages str0m Sans-IO WebRTC DataChannel + H.264 RTP video peers.
 pub struct WebRtcPeerManager {
     peers: HashMap<String, mpsc::UnboundedSender<PeerSignal>>,
+    video_active: bool,
 }
 
 impl Default for WebRtcPeerManager {
@@ -36,6 +45,7 @@ impl WebRtcPeerManager {
     pub fn new() -> Self {
         Self {
             peers: HashMap::new(),
+            video_active: false,
         }
     }
 
@@ -50,6 +60,9 @@ impl WebRtcPeerManager {
             let _ = prev.send(PeerSignal::Close);
         }
         let (sig_tx, sig_rx) = mpsc::unbounded_channel();
+        if self.video_active {
+            let _ = sig_tx.send(PeerSignal::SetVideo(true));
+        }
         self.peers.insert(peer_id.clone(), sig_tx);
         tokio::spawn(async move {
             if let Err(err) = run_peer(peer_id.clone(), sdp, state, out_tx, sig_rx).await {
@@ -64,6 +77,16 @@ impl WebRtcPeerManager {
         }
     }
 
+    pub fn set_video_all(&mut self, enabled: bool) {
+        if self.video_active == enabled {
+            return;
+        }
+        self.video_active = enabled;
+        for tx in self.peers.values() {
+            let _ = tx.send(PeerSignal::SetVideo(enabled));
+        }
+    }
+
     pub fn remove_peer(&mut self, peer_id: &str) {
         if let Some(tx) = self.peers.remove(peer_id) {
             let _ = tx.send(PeerSignal::Close);
@@ -71,6 +94,7 @@ impl WebRtcPeerManager {
     }
 
     pub fn shutdown(&mut self) {
+        self.video_active = false;
         for (_, tx) in self.peers.drain() {
             let _ = tx.send(PeerSignal::Close);
         }
@@ -78,17 +102,23 @@ impl WebRtcPeerManager {
 }
 
 /// Pick the local candidate whose address family and /24 prefix best match the remote peer.
-pub fn select_local_dest(remote: SocketAddr, locals: &[SocketAddr], fallback: SocketAddr) -> SocketAddr {
+pub fn select_local_dest(
+    remote: SocketAddr,
+    locals: &[SocketAddr],
+    fallback: SocketAddr,
+) -> SocketAddr {
     if let IpAddr::V4(r) = remote.ip() {
         let ro = r.octets();
-        if let Some(exact24) = locals.iter().find(|addr| {
-            matches!(addr.ip(), IpAddr::V4(l) if l.octets()[..3] == ro[..3])
-        }) {
+        if let Some(exact24) = locals
+            .iter()
+            .find(|addr| matches!(addr.ip(), IpAddr::V4(l) if l.octets()[..3] == ro[..3]))
+        {
             return *exact24;
         }
-        if let Some(exact16) = locals.iter().find(|addr| {
-            matches!(addr.ip(), IpAddr::V4(l) if l.octets()[..2] == ro[..2])
-        }) {
+        if let Some(exact16) = locals
+            .iter()
+            .find(|addr| matches!(addr.ip(), IpAddr::V4(l) if l.octets()[..2] == ro[..2]))
+        {
             return *exact16;
         }
     }
@@ -128,6 +158,19 @@ async fn run_peer(
         }
     }
 
+    // Gather a single STUN srflx candidate on the same socket for cross-NAT connectivity.
+    if let Some(srflx) = discover_srflx_addr(&socket, DEFAULT_STUN_HOST, STUN_TIMEOUT).await {
+        let base = local_addrs
+            .iter()
+            .find(|a| a.is_ipv4() == srflx.is_ipv4())
+            .copied()
+            .unwrap_or(fallback_addr);
+        if let Ok(cand) = Candidate::server_reflexive(srflx, base, Protocol::Udp) {
+            rtc.add_local_candidate(cand);
+            info!("WebRTC STUN srflx candidate {srflx} added for {peer_id}");
+        }
+    }
+
     let offer = SdpOffer::from_sdp_string(&offer_sdp)
         .map_err(|e| format!("Invalid SDP offer: {e}"))?;
     let answer = rtc
@@ -146,6 +189,12 @@ async fn run_peer(
     let mut buf = vec![0u8; 2048];
     let mut active_cid = None;
     let mut client_id: Option<String> = None;
+    let mut connected = false;
+    let mut video_mid: Option<Mid> = None;
+    let mut video_pt: Option<Pt> = None;
+    let mut video_enabled = false;
+    let mut h264_rx: Option<mpsc::Receiver<Vec<u8>>> = None;
+    let stream_start = Instant::now();
 
     loop {
         let timeout = loop {
@@ -156,7 +205,24 @@ async fn run_peer(
                 }
                 Output::Event(ev) => match ev {
                     Event::Connected => {
+                        connected = true;
                         info!("WebRTC P2P DTLS connected for {peer_id}");
+                        if video_enabled && video_mid.is_some() && h264_rx.is_none() {
+                            h264_rx = spawn_h264_stream(&state.settings);
+                        }
+                    }
+                    Event::MediaAdded(media) if media.kind == MediaKind::Video => {
+                        if let Some(writer) = rtc.writer(media.mid) {
+                            let h264_pt = writer
+                                .payload_params()
+                                .find(|p| p.spec().codec == Codec::H264)
+                                .map(|p| p.pt());
+                            if let Some(pt) = h264_pt {
+                                video_mid = Some(media.mid);
+                                video_pt = Some(pt);
+                                info!("WebRTC H.264 video track ready for {peer_id} (pt={pt:?})");
+                            }
+                        }
                     }
                     Event::ChannelOpen(cid, label) => {
                         if label == "gamepad" {
@@ -179,6 +245,12 @@ async fn run_peer(
             }
         };
 
+        if video_enabled && connected && video_mid.is_some() && h264_rx.is_none() {
+            h264_rx = spawn_h264_stream(&state.settings);
+        } else if !video_enabled && h264_rx.is_some() {
+            h264_rx = None;
+        }
+
         let wait = timeout
             .saturating_duration_since(Instant::now())
             .min(Duration::from_millis(50));
@@ -186,6 +258,29 @@ async fn run_peer(
         tokio::select! {
             _ = tokio::time::sleep(wait) => {
                 let _ = rtc.handle_input(Input::Timeout(Instant::now()));
+            }
+            frame = async {
+                match h264_rx.as_mut() {
+                    Some(rx) => rx.recv().await,
+                    None => std::future::pending::<Option<Vec<u8>>>().await,
+                }
+            } => {
+                match frame {
+                    Some(au) => {
+                        if let (Some(mid), Some(pt)) = (video_mid, video_pt) {
+                            if let Some(writer) = rtc.writer(mid) {
+                                let now = Instant::now();
+                                let rtp_time = MediaTime::from_micros(
+                                    now.duration_since(stream_start).as_micros() as u64,
+                                );
+                                let _ = writer.write(pt, now, rtp_time, au);
+                            }
+                        }
+                    }
+                    None => {
+                        h264_rx = None;
+                    }
+                }
             }
             recv = socket.recv_from(&mut buf) => {
                 if let Ok((n, src)) = recv {
@@ -206,6 +301,9 @@ async fn run_peer(
                         if let Ok(cand) = Candidate::from_sdp_string(&line) {
                             rtc.add_remote_candidate(cand);
                         }
+                    }
+                    Some(PeerSignal::SetVideo(enabled)) => {
+                        video_enabled = enabled;
                     }
                     Some(PeerSignal::SendData(msg)) => {
                         if let Some(cid) = active_cid {
@@ -234,7 +332,9 @@ fn handle_dc_message(
         return;
     };
     match msg {
-        ClientMessage::Join { client_id: cid_str, .. } => {
+        ClientMessage::Join {
+            client_id: cid_str, ..
+        } => {
             *client_id = Some(cid_str);
         }
         ClientMessage::Ping { ts } => {

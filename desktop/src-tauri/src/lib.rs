@@ -12,6 +12,7 @@ pub mod setup_checks;
 pub mod slots;
 pub mod store;
 pub mod streaming;
+pub mod stun;
 pub mod tls;
 pub mod tray;
 pub mod webrtc_peer;
@@ -269,5 +270,51 @@ mod tests {
             super::webrtc_peer::select_local_dest(peer_hotspot, &locals, fallback),
             "10.253.237.37:50000".parse::<SocketAddr>().unwrap()
         );
+    }
+
+    #[test]
+    fn stun_roundtrips_xor_mapped_ipv4() {
+        let tx = [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        let req = super::stun::build_binding_request(tx);
+        assert_eq!(req.len(), 20);
+        assert_eq!(&req[8..20], &tx);
+
+        // Synthetic STUN Binding Response carrying XOR-MAPPED-ADDRESS 203.0.113.5:41234.
+        let mut resp = vec![0u8; 32];
+        resp[0..2].copy_from_slice(&0x0101u16.to_be_bytes());
+        resp[2..4].copy_from_slice(&12u16.to_be_bytes());
+        resp[4..8].copy_from_slice(&0x2112_A442u32.to_be_bytes());
+        resp[8..20].copy_from_slice(&tx);
+        resp[20..22].copy_from_slice(&0x0020u16.to_be_bytes());
+        resp[22..24].copy_from_slice(&8u16.to_be_bytes());
+        resp[25] = 0x01;
+        let xport = 41234u16 ^ 0x2112u16;
+        resp[26..28].copy_from_slice(&xport.to_be_bytes());
+        let cookie = 0x2112_A442u32.to_be_bytes();
+        resp[28] = 203 ^ cookie[0];
+        resp[29] = 0 ^ cookie[1];
+        resp[30] = 113 ^ cookie[2];
+        resp[31] = 5 ^ cookie[3];
+
+        let parsed = super::stun::parse_binding_response(&resp, tx).expect("valid STUN addr");
+        assert_eq!(parsed.to_string(), "203.0.113.5:41234");
+    }
+
+    #[test]
+    fn annexb_chunker_groups_sps_pps_idr() {
+        let mut chunker = super::streaming::h264::AnnexBChunker::new();
+        let stream: Vec<u8> = [
+            &[0, 0, 0, 1, 0x67, 0x42][..], // SPS (type 7)
+            &[0, 0, 0, 1, 0x68, 0xCE][..], // PPS (type 8)
+            &[0, 0, 0, 1, 0x65, 0x88][..], // IDR (type 5)
+            &[0, 0, 0, 1, 0x41, 0x9A][..], // P-slice (type 1)
+            &[0, 0, 0, 1, 0x41, 0x9B][..], // trailing delimiter to flush previous AU
+        ]
+        .concat();
+        let aus = chunker.feed(&stream);
+        assert_eq!(aus.len(), 2);
+        assert!(aus[0].starts_with(&[0, 0, 0, 1, 0x67]));
+        assert!(aus[0].ends_with(&[0, 0, 0, 1, 0x65, 0x88]));
+        assert_eq!(aus[1], vec![0, 0, 0, 1, 0x41, 0x9A]);
     }
 }
