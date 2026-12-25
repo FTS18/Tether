@@ -8,6 +8,8 @@ from app.streaming.stream_manager import StreamManager
 def test_unsubscribe_and_resubscribe_do_not_deadlock() -> None:
     async def scenario() -> None:
         manager = StreamManager(Settings(stream_enabled=True))
+        # Avoid depending on host FFmpeg availability when mocking _run_capture_loop.
+        manager._ffmpeg_ok = True
         entered = asyncio.Event()
 
         async def fake_pump() -> None:
