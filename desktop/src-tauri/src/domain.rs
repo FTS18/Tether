@@ -128,6 +128,18 @@ pub struct StickState {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TouchPointInput {
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub x: f32,
+    #[serde(default)]
+    pub y: f32,
+    #[serde(default)]
+    pub click: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct InputSnapshot {
     #[serde(default)]
     pub buttons: Vec<ButtonName>,
@@ -139,6 +151,12 @@ pub struct InputSnapshot {
     pub lt: f32,
     #[serde(default)]
     pub rt: f32,
+    #[serde(default)]
+    pub gyro: Option<[f32; 3]>,
+    #[serde(default)]
+    pub accel: Option<[f32; 3]>,
+    #[serde(default)]
+    pub touch: Option<TouchPointInput>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

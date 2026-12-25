@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, HelpCircle, Link2, RotateCw, X } from "lucide-react";
 import { CenterMoveCard } from "@/components/controller/CenterMoveCard";
 import { ControllerSurface } from "@/components/controller/ControllerSurface";
@@ -38,6 +38,27 @@ export function HostedPreviewView() {
 
   const profile = DEMO_PROFILES.find((item) => item.id === profileId) ?? FALLBACK_PROFILE;
   const manualEntries = buildMoveCardEntries(profile.tips, profile.buttonHints, profile.buttonLabels, 16);
+  const modalOpen = connectOpen || helpOpen;
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!helpOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHelpOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [helpOpen]);
 
   const notifyPreviewTap = (label: string) => {
     const now = performance.now();
@@ -98,7 +119,11 @@ export function HostedPreviewView() {
       data-prompt-theme="modern"
       className="safe-area-pad relative flex h-dvh flex-col overflow-hidden bg-(--bg-canvas) select-none"
     >
-      <CenterMoveCard
+      <div
+        aria-hidden={modalOpen}
+        className={`flex min-h-0 flex-1 flex-col ${modalOpen ? "pointer-events-none overflow-hidden" : ""}`}
+      >
+        <CenterMoveCard
         profile={profile}
         processName=""
         followAuto={false}
@@ -212,20 +237,21 @@ export function HostedPreviewView() {
         onTrigger={handleTrigger}
         onRunCombo={handleRunCombo}
       />
+      </div>
 
       {helpOpen ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Controls manual and stick calibration"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          className="safe-modal-pad fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-(--bg-scrim) backdrop-blur-md"
           onClick={() => setHelpOpen(false)}
         >
           <div
-            className="w-full max-w-md space-y-4 rounded-[18px] border border-(--border-strong) bg-(--bg-surface) p-5"
+            className="w-full max-w-md space-y-4 rounded-[18px] border border-(--border-strong) bg-(--bg-surface) p-5 shadow-(--shadow-hardware)"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <h2 className="text-(length:--text-base) font-semibold text-(--text-primary)">
                 {profile.name} — Controls &amp; Tuning
               </h2>
@@ -233,7 +259,7 @@ export function HostedPreviewView() {
                 type="button"
                 aria-label="Close help"
                 onClick={() => setHelpOpen(false)}
-                className="rounded-lg p-1 text-(--text-secondary) hover:text-(--text-primary)"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-(--border-subtle) bg-(--bg-elevated) text-(--text-secondary) hover:text-(--text-primary)"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>

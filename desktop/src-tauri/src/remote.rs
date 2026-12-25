@@ -20,6 +20,7 @@ use crate::input_bridge::{
 use crate::remote_admin::handle_admin_command;
 use crate::server::state::AppState;
 use crate::streaming::mjpeg::spawn_raw_jpeg_stream;
+use crate::webrtc_peer::WebRtcPeerManager;
 
 const JPEG_HEADER_BYTE: u8 = 0x01;
 
@@ -565,6 +566,7 @@ async fn run_connected_loop(
     let _ = out_tx.send(WsMessage::Text(initial.to_string().into()));
 
     let mut peer_clients: HashMap<String, (u8, String)> = HashMap::new();
+    let mut webrtc_mgr = WebRtcPeerManager::new();
     let mut held_mouse = (false, false, false);
     let mut stream_task: Option<tokio::task::JoinHandle<()>> = None;
     let mut stop_requested = false;
@@ -621,11 +623,39 @@ async fn run_connected_loop(
                 }
 
                 if msg_type == "peer_left" {
+                    webrtc_mgr.remove_peer(&from);
                     release_held_mouse(&mut held_mouse);
                     if let Some((sn, cid)) = peer_clients.remove(&from) {
                         state.hub.unregister_client(&cid, &format!("remote-{from}")).await;
                         state.slot_manager.mark_disconnected(sn, &cid);
                         state.notify_state_change(false).await;
+                    }
+                    continue;
+                }
+
+                if role == "player" && msg_type == "offer" {
+                    if let Some(sdp) = val
+                        .get("sdp")
+                        .and_then(|s| s.get("sdp"))
+                        .and_then(Value::as_str)
+                    {
+                        webrtc_mgr.handle_offer(
+                            from.clone(),
+                            sdp.to_string(),
+                            Arc::clone(state),
+                            out_tx.clone(),
+                        );
+                    }
+                    continue;
+                }
+
+                if role == "player" && msg_type == "ice" {
+                    if let Some(cand) = val
+                        .get("candidate")
+                        .and_then(|c| c.get("candidate"))
+                        .and_then(Value::as_str)
+                    {
+                        webrtc_mgr.handle_ice(&from, cand);
                     }
                     continue;
                 }
@@ -661,6 +691,7 @@ async fn run_connected_loop(
         }
     }
 
+    webrtc_mgr.shutdown();
     if let Some(task) = stream_task.take() {
         task.abort();
     }

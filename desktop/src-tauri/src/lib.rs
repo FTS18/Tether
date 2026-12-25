@@ -14,6 +14,7 @@ pub mod store;
 pub mod streaming;
 pub mod tls;
 pub mod tray;
+pub mod webrtc_peer;
 pub mod window_watch;
 
 use std::sync::Arc;
@@ -183,5 +184,70 @@ mod tests {
         assert!(init.is_some());
         assert_eq!(init.unwrap().len(), 20);
         assert!(frags.is_empty());
+    }
+
+    #[test]
+    fn ds4_ex_abi_and_live_vigem_submit() {
+        use super::domain::InputSnapshot;
+        use super::drivers::ds4_ex::{Ds4ReportEx, Ds4SubmitReportEx, Ds4Touch, VigemDs4ExPad};
+        use super::drivers::VirtualGamepad;
+        use std::mem::size_of;
+
+        assert_eq!(size_of::<Ds4Touch>(), 9);
+        assert_eq!(size_of::<Ds4ReportEx>(), 63);
+        assert_eq!(size_of::<Ds4SubmitReportEx>(), 71);
+
+        if let Ok(client) = vigem_client::Client::connect() {
+            let client = Arc::new(client);
+            let mut pad = VigemDs4ExPad::connect(Arc::clone(&client)).expect("DS4Ex connect failed");
+            let mut snap = InputSnapshot::default();
+            snap.gyro = Some([10.0, -5.0, 2.5]);
+            snap.accel = Some([0.0, 0.0, 1.0]);
+            snap.touch = Some(super::domain::TouchPointInput {
+                active: true,
+                x: 0.5,
+                y: 0.5,
+                click: true,
+            });
+            pad.apply_state(&snap);
+            // Windows takes ~100-500ms after wait_ready to queue the first DS4 HID read IRP.
+            let mut last_res = Err(0);
+            for _ in 0..10 {
+                last_res = pad.submit_report(Ds4ReportEx::default());
+                if last_res.is_ok() || last_res != Err(259) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            assert!(last_res.is_ok(), "submit_report failed with winerr: {:?}", last_res);
+            pad.set_rumble_listener(Some(Arc::new(|_, _| {})));
+            pad.reset();
+        }
+    }
+
+    #[test]
+    fn str0m_webrtc_negotiates_datachannel_offer() {
+        use std::time::Instant;
+        use str0m::net::Protocol;
+        use str0m::{Candidate, Rtc};
+
+        let mut client_rtc = Rtc::new(Instant::now());
+        let mut host_rtc = Rtc::new(Instant::now());
+        if let Ok(c) = Candidate::host("127.0.0.1:50000".parse().unwrap(), Protocol::Udp) {
+            client_rtc.add_local_candidate(c);
+        }
+        if let Ok(c) = Candidate::host("127.0.0.1:50001".parse().unwrap(), Protocol::Udp) {
+            host_rtc.add_local_candidate(c);
+        }
+        let mut change = client_rtc.sdp_api();
+        let _cid = change.add_channel("gamepad".into());
+        let (offer, _pending) = change.apply().expect("offer generation failed");
+        let parsed = str0m::change::SdpOffer::from_sdp_string(&offer.to_sdp_string())
+            .expect("offer parse failed");
+        let answer = host_rtc
+            .sdp_api()
+            .accept_offer(parsed)
+            .expect("accept_offer failed");
+        assert!(answer.to_sdp_string().contains("webrtc-datachannel"));
     }
 }

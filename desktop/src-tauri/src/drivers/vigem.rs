@@ -201,17 +201,23 @@ pub fn create_vigem_pad(
             }))
         }
         ControllerType::Ds4 => {
-            let mut target = DualShock4Wired::new(client, TargetId::DUALSHOCK4_WIRED);
-            target
-                .plugin()
-                .map_err(|e| format!("DS4 plugin failed: {e:?}"))?;
-            target
-                .wait_ready()
-                .map_err(|e| format!("DS4 wait_ready failed: {e:?}"))?;
-            Ok(Box::new(VigemDs4Pad {
-                target,
-                _rumble: None,
-            }))
+            match crate::drivers::ds4_ex::VigemDs4ExPad::connect(Arc::clone(&client)) {
+                Ok(pad) => Ok(Box::new(pad)),
+                Err(ex_err) => {
+                    tracing::warn!("DS4Ex unavailable ({ex_err}); falling back to standard DS4");
+                    let mut target = DualShock4Wired::new(client, TargetId::DUALSHOCK4_WIRED);
+                    target
+                        .plugin()
+                        .map_err(|e| format!("DS4 plugin failed: {e:?}"))?;
+                    target
+                        .wait_ready()
+                        .map_err(|e| format!("DS4 wait_ready failed: {e:?}"))?;
+                    Ok(Box::new(VigemDs4Pad {
+                        target,
+                        _rumble: None,
+                    }))
+                }
+            }
         }
     }
 }

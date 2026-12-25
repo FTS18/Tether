@@ -39,7 +39,6 @@ Browsers block public `https://` pages from calling unsigned `http://` or self-s
 | `site/` | Static landing page, privacy policy, and `og-image.png` deployed automatically via Cloudflare Pages |
 | `signaling/` | Optional Cloudflare Workers + Durable Objects WebRTC signaling relay |
 | `scripts/` | Build scripts (`build-pages.mjs`, `build-android-apk.ps1`), firewall/TLS helpers, and [release-guide.md](scripts/release-guide.md) |
-| `server/` | Earlier Python FastAPI implementation kept as a reference alongside its `pytest` suite |
 
 ## Development & Hot Reload
 ```powershell
@@ -66,9 +65,6 @@ cargo test --manifest-path desktop/src-tauri/Cargo.toml
 
 # Signaling Worker
 cd signaling && npm install && npx tsc --noEmit
-
-# Python backup server (Windows)
-cd server && pytest
 ```
 
 ## Documentation

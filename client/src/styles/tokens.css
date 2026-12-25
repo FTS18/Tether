@@ -4,6 +4,7 @@
   --bg-elevated: oklch(24.2% 0.011 255);
   --bg-well: oklch(13.2% 0.007 255);
   --bg-pressed: oklch(30.5% 0.014 255);
+  --bg-scrim: oklch(9% 0.008 255 / 0.88);
 
   --text-primary: oklch(95% 0.005 255);
   --text-secondary: oklch(82% 0.008 255);

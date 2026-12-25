@@ -20,6 +20,13 @@ body,
   padding-top: max(0.25rem, env(safe-area-inset-top));
 }
 
+.safe-modal-pad {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
 html {
   background-color: var(--bg-canvas);
   color: var(--text-primary);

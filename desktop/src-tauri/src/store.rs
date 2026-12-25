@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::domain::{ControllerProfile, CreateBindingRequest, GameBinding};
 
-const DEFAULT_PROFILES_JSON: &str = include_str!("../../../server/app/data/default_profiles.json");
+const DEFAULT_PROFILES_JSON: &str = include_str!("../data/default_profiles.json");
 const BINDINGS_FILENAME: &str = "user_bindings.json";
 
 pub struct ProfileStore {

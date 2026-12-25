@@ -25,12 +25,22 @@ export interface StickState {
   y: number;
 }
 
+export interface TouchPointInput {
+  active: boolean;
+  x: number;
+  y: number;
+  click?: boolean;
+}
+
 export interface InputSnapshot {
   buttons: ButtonName[];
   left_stick: StickState;
   right_stick: StickState;
   lt: number;
   rt: number;
+  gyro?: [number, number, number];
+  accel?: [number, number, number];
+  touch?: TouchPointInput;
 }
 
 export interface DriverStatus {

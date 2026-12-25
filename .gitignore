@@ -29,9 +29,8 @@ desktop/src-tauri/target/
 diff.txt
 
 # Runtime state & local certs (never commit private keys)
-server/data/user_bindings.json
-server/data/lookup_cache.json
-desktop/src-tauri/data/
+desktop/src-tauri/data/*
+!desktop/src-tauri/data/default_profiles.json
 certs/
 *.pem
 *.key

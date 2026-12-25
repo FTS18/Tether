@@ -5,7 +5,6 @@ param(
 $ErrorActionPreference = 'Stop'
 $rootDir = Split-Path -Parent $PSScriptRoot
 $certsDir = Join-Path $rootDir 'certs'
-$serverPython = Join-Path $rootDir 'server\.venv\Scripts\python.exe'
 
 if (-not (Get-Command mkcert -ErrorAction SilentlyContinue)) {
     Write-Host 'Installing mkcert via winget...'
@@ -18,11 +17,10 @@ if (-not (Get-Command mkcert -ErrorAction SilentlyContinue)) {
 }
 
 if (-not $LanIp) {
-    if (Test-Path $serverPython) {
-        $LanIp = (& $serverPython -c "import sys; sys.path.insert(0, r'$rootDir\server'); from app.core.network import discover_lan_ipv4; print(discover_lan_ipv4(8765)[0])").Trim()
-    } else {
-        $LanIp = '127.0.0.1'
-    }
+    $detected = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
+        Select-Object -First 1 -ExpandProperty IPAddress
+    $LanIp = if ($detected) { $detected } else { '127.0.0.1' }
 }
 
 New-Item -ItemType Directory -Path $certsDir -Force | Out-Null

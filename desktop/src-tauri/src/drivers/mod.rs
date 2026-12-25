@@ -1,3 +1,4 @@
+pub mod ds4_ex;
 pub mod noop;
 pub mod vigem;
 

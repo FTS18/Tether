@@ -32,11 +32,14 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
   const clientIdRef = useRef(getOrCreateClientId());
   const labelRef = useRef(getClientLabel());
   const wsRef = useRef<WebSocket | null>(null);
+  const dcRef = useRef<RTCDataChannel | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
   const seqRef = useRef(0);
   const pinRef = useRef("");
   const lastBlobUrlRef = useRef<string | null>(null);
 
   const [status, setStatus] = useState<"connecting" | "active" | "offline" | "error">("connecting");
+  const [p2pActive, setP2pActive] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pinRequired, setPinRequired] = useState(false);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
@@ -65,10 +68,16 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
   useWakeLock(status === "active" || streamEnabled);
 
   const sendInput = useCallback((snapshot: InputSnapshot) => {
+    seqRef.current += 1;
+    const payload = JSON.stringify({ type: "input", seq: seqRef.current, state: snapshot });
+    const dc = dcRef.current;
+    if (dc && dc.readyState === "open") {
+      dc.send(payload);
+      return;
+    }
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    seqRef.current += 1;
-    ws.send(JSON.stringify({ type: "input", seq: seqRef.current, state: snapshot }));
+    ws.send(payload);
   }, []);
 
   const pump = useInputPump(sendInput);
@@ -99,9 +108,54 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
       ws.onopen = () => {
         seqRef.current = 0;
         setErrorMsg(null);
+        // Attempt direct UDP P2P DataChannel via str0m on the Rust host; falls back to wss:// relay.
+        const pc = new RTCPeerConnection({
+          iceServers: [{ urls: ["stun:stun.l.google.com:19302"] }],
+        });
+        pcRef.current = pc;
+        const dc = pc.createDataChannel("gamepad", { ordered: false, maxRetransmits: 0 });
+        dcRef.current = dc;
+        dc.onopen = () => {
+          if (disposed) return;
+          setP2pActive(true);
+          dc.send(JSON.stringify({ type: "join", clientId: clientIdRef.current }));
+        };
+        dc.onclose = () => {
+          if (!disposed) setP2pActive(false);
+        };
+        dc.onmessage = (ev: MessageEvent<string>) => {
+          try {
+            const msg = JSON.parse(ev.data) as { type?: string; ts?: number; large?: number; small?: number };
+            if (msg.type === "pong" && typeof msg.ts === "number") {
+              setLatencyMs(Math.max(1, Math.round(performance.now() - msg.ts)));
+            } else if (msg.type === "rumble" && typeof msg.large === "number" && typeof msg.small === "number") {
+              triggerRumble(msg.large, msg.small);
+            }
+          } catch {
+            // Ignore malformed DC frames.
+          }
+        };
+        pc.onicecandidate = (ev) => {
+          if (ev.candidate && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ice", candidate: ev.candidate.toJSON() }));
+          }
+        };
+        void pc
+          .createOffer()
+          .then((offer) => pc.setLocalDescription(offer).then(() => offer))
+          .then((offer) => {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: "offer", sdp: offer }));
+            }
+          })
+          .catch(() => undefined);
+
         pingTimer = window.setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "ping", ts: performance.now() }));
+          const pingMsg = JSON.stringify({ type: "ping", ts: performance.now() });
+          if (dcRef.current && dcRef.current.readyState === "open") {
+            dcRef.current.send(pingMsg);
+          } else if (ws.readyState === WebSocket.OPEN) {
+            ws.send(pingMsg);
           }
         }, HEARTBEAT_MS);
       };
@@ -125,6 +179,12 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
               setStatus("offline");
             }
             sendJoin(ws);
+            return;
+          }
+          if (raw.type === "answer" && raw.sdp && pcRef.current) {
+            void pcRef.current
+              .setRemoteDescription(raw.sdp as RTCSessionDescriptionInit)
+              .catch(() => undefined);
             return;
           }
           if (raw.type === "host_status") {
@@ -183,6 +243,10 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
       if (pingTimer) window.clearInterval(pingTimer);
       if (retryTimer) window.clearTimeout(retryTimer);
       if (lastBlobUrlRef.current) URL.revokeObjectURL(lastBlobUrlRef.current);
+      dcRef.current?.close();
+      pcRef.current?.close();
+      dcRef.current = null;
+      pcRef.current = null;
       wsRef.current?.close();
     };
   }, [roomCode, token, sendJoin]);
@@ -286,6 +350,7 @@ export function RemotePlayView({ roomCode, token }: RemotePlayViewProps) {
           <Badge tone={status === "active" ? "success" : "warning"}>
             <StatusDot tone={status === "active" ? "live" : "warn"} />
             {slot ? `P${slot}` : "..."}
+            {p2pActive ? " · P2P" : ""}
             {latencyMs ? ` · ${latencyMs}ms` : ""}
           </Badge>
           <span

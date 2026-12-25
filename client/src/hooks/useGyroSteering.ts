@@ -11,13 +11,19 @@ interface DeviceOrientationWithPermission {
 export function useGyroSteering(
   enabled: boolean,
   onSteer: (state: StickState) => void,
+  onMotion?: (gyro: [number, number, number], accel: [number, number, number]) => void,
 ) {
   const onSteerRef = useRef(onSteer);
+  const onMotionRef = useRef(onMotion);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     onSteerRef.current = onSteer;
   }, [onSteer]);
+
+  useEffect(() => {
+    onMotionRef.current = onMotion;
+  }, [onMotion]);
 
   const requestPermission = useCallback(async (): Promise<boolean> => {
     if (typeof window === "undefined" || !("DeviceOrientationEvent" in window)) {
@@ -54,9 +60,25 @@ export function useGyroSteering(
       onSteerRef.current({ x, y: 0 });
     };
 
+    const handleMotion = (event: DeviceMotionEvent) => {
+      if (!onMotionRef.current) return;
+      const r = event.rotationRate;
+      const a = event.accelerationIncludingGravity;
+      const gx = r?.beta ?? 0;
+      const gy = r?.gamma ?? 0;
+      const gz = r?.alpha ?? 0;
+      // Convert m/s^2 to approximate g units expected by DS4ReportEx accel scaling.
+      const ax = (a?.x ?? 0) / 9.80665;
+      const ay = (a?.y ?? 0) / 9.80665;
+      const az = (a?.z ?? 9.80665) / 9.80665;
+      onMotionRef.current([gx, gy, gz], [ax, ay, az]);
+    };
+
     window.addEventListener("deviceorientation", handleOrientation);
+    window.addEventListener("devicemotion", handleMotion);
     return () => {
       window.removeEventListener("deviceorientation", handleOrientation);
+      window.removeEventListener("devicemotion", handleMotion);
       onSteerRef.current({ x: 0, y: 0 });
     };
   }, [enabled]);
