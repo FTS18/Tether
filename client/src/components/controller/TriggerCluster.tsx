@@ -50,7 +50,7 @@ export function TriggerCluster({
   const bumperHint = liveBumper || (showHints ? hints[bumperKey] : "");
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-1.5 sm:w-36 lg:w-44">
+    <div className="flex w-full min-w-0 flex-col gap-1 sm:w-32 lg:w-44 lg:gap-1.5">
       <div
         role="button"
         tabIndex={0}
@@ -96,7 +96,7 @@ export function TriggerCluster({
           onTrigger(triggerKey, 0);
         }}
         className={`hw-cap pad-surface relative flex flex-col items-center justify-center overflow-hidden rounded-[12px] px-2 font-mono text-(length:--text-xs) font-semibold uppercase tracking-wider text-(--text-primary) ${
-          racing ? "h-16 sm:h-20 lg:h-24" : "h-11 lg:h-12"
+          racing ? "h-14 sm:h-16 lg:h-24" : "h-9.5 sm:h-10 lg:h-12"
         } ${
           liveTrigger
             ? "border-(--accent-primary) bg-(--accent-primary-soft)"
@@ -161,7 +161,7 @@ export function TriggerCluster({
           setBumperPressed(false);
           onButton(bumperKey, false);
         }}
-        className={`hw-cap pad-surface flex h-8.5 flex-col items-center justify-center rounded-[10px] px-2 font-mono text-[11px] font-medium uppercase tracking-wider text-(--text-primary) lg:h-10 ${
+        className={`hw-cap pad-surface flex h-7.5 flex-col items-center justify-center rounded-[10px] px-1.5 font-mono text-[10px] font-medium uppercase tracking-wider text-(--text-primary) sm:h-8 lg:h-10 lg:px-2 lg:text-[11px] ${
           liveBumper
             ? "border-(--accent-primary) bg-(--accent-primary-soft)"
             : relabelMode

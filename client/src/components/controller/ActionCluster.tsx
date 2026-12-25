@@ -76,11 +76,11 @@ export function ActionCluster({
   const [pressed, setPressed] = useState<Record<string, boolean>>({});
   const accents = controllerType === "ds4" ? DS4_ACCENTS : XBOX_ACCENTS;
   const clusterSize = enlarged
-    ? "h-40 w-40 sm:h-50 sm:w-50 lg:h-56 lg:w-56"
-    : "h-38 w-38 sm:h-46 sm:w-46 lg:h-52 lg:w-52";
+    ? "h-36 w-36 sm:h-42 sm:w-42 lg:h-56 lg:w-56"
+    : "h-34 w-34 sm:h-40 sm:w-40 lg:h-52 lg:w-52";
   const btnSize = enlarged
-    ? "h-14.5 w-14.5 sm:h-17 sm:w-17 lg:h-19 lg:w-19 text-(length:--text-base)"
-    : "h-13.5 w-13.5 sm:h-15.5 sm:w-15.5 lg:h-18 lg:w-18 text-(length:--text-sm)";
+    ? "h-13 w-13 sm:h-14.5 sm:w-14.5 lg:h-19 lg:w-19 text-(length:--text-sm) lg:text-(length:--text-base)"
+    : "h-12 w-12 sm:h-13.5 sm:w-13.5 lg:h-18 lg:w-18 text-(length:--text-xs) lg:text-(length:--text-sm)";
 
   const buttons: Array<"north" | "south" | "west" | "east"> = ["north", "west", "east", "south"];
 

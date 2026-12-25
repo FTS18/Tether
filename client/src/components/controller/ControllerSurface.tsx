@@ -58,11 +58,11 @@ export function ControllerSurface(props: ControllerSurfaceProps) {
   const isRetro = profile.layoutKind === "retro";
 
   const stickSize = isRacing
-    ? "h-30 w-30 sm:h-34 sm:w-34 lg:h-38 lg:w-38"
-    : "h-26 w-26 sm:h-28 sm:w-28 lg:h-34 lg:w-34";
+    ? "h-26 w-26 sm:h-28 sm:w-28 lg:h-38 lg:w-38"
+    : "h-23 w-23 sm:h-25 sm:w-25 lg:h-34 lg:w-34";
   const dpadSize = isRetro
-    ? "h-34 w-34 sm:h-36 sm:w-36 lg:h-40 lg:w-40"
-    : "h-28 w-28 lg:h-34 lg:w-34";
+    ? "h-30 w-30 sm:h-32 sm:w-32 lg:h-40 lg:w-40"
+    : "h-24 w-24 sm:h-26 sm:w-26 lg:h-34 lg:w-34";
 
   const rightStickDirs = showHints
     ? parseDirectionalHints(hints.rightStick, tips, "rightStick")
@@ -139,7 +139,7 @@ export function ControllerSurface(props: ControllerSurfaceProps) {
     <section
       aria-label={`${profile.name} controller surface`}
       style={{ opacity: editingLayout ? 1 : props.opacity }}
-      className="pad-surface relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-between gap-2 overflow-hidden px-1 pb-2 pt-1 transition-opacity sm:px-5 sm:pb-4 lg:max-w-[1440px] lg:px-8 lg:pb-6 lg:pt-2"
+      className="pad-surface relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-between gap-1.5 overflow-hidden px-1 pb-1.5 pt-0.5 transition-opacity sm:px-3 sm:pb-2 lg:max-w-[1440px] lg:gap-2 lg:px-8 lg:pb-6 lg:pt-2"
     >
       {editingLayout ? (
         <div className="absolute inset-x-0 top-1 z-40 flex flex-wrap items-center justify-center gap-2">
@@ -304,13 +304,13 @@ export function ControllerSurface(props: ControllerSurfaceProps) {
       </div>
 
       {/* Landscape: symmetrical outer pads with both thumbsticks on the exact same baseline. */}
-      <div className="hidden flex-1 items-end justify-between gap-4 pb-1 sm:flex lg:gap-8">
-        <div className="flex items-end gap-4 sm:gap-5 lg:gap-8">
+      <div className="hidden flex-1 items-end justify-between gap-2 pb-0.5 sm:flex lg:gap-8 lg:pb-1">
+        <div className="flex items-end gap-2.5 sm:gap-3.5 lg:gap-8">
           {profile.features.leftStick ? renderStick("left") : null}
           {profile.features.dpad ? renderDpad() : null}
         </div>
 
-        <div className="flex items-end gap-4 sm:gap-5 lg:gap-8">
+        <div className="flex items-end gap-2.5 sm:gap-3.5 lg:gap-8">
           {profile.features.rightStick ? renderStick("right") : null}
 
           <DraggableZone
