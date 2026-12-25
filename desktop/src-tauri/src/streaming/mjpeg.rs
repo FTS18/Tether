@@ -19,6 +19,15 @@ fn find_marker(haystack: &[u8], marker: [u8; 2], start: usize) -> Option<usize> 
 }
 
 pub fn spawn_mjpeg_stream(settings: &Settings) -> Option<mpsc::Receiver<Vec<u8>>> {
+    spawn_jpeg_internal(settings, true)
+}
+
+/// Emits raw JPEG frames without multipart headers (used by binary WebSocket relay).
+pub fn spawn_raw_jpeg_stream(settings: &Settings) -> Option<mpsc::Receiver<Vec<u8>>> {
+    spawn_jpeg_internal(settings, false)
+}
+
+fn spawn_jpeg_internal(settings: &Settings, multipart: bool) -> Option<mpsc::Receiver<Vec<u8>>> {
     if !settings.stream_enabled || !has_ffmpeg() {
         return None;
     }
@@ -67,21 +76,26 @@ pub fn spawn_mjpeg_stream(settings: &Settings) -> Option<mpsc::Receiver<Vec<u8>>
                     break;
                 };
                 let jpeg: Vec<u8> = buf.drain(..end + 2).skip(start).collect();
-                let mut frame = Vec::with_capacity(jpeg.len() + 96);
-                frame.extend_from_slice(
-                    format!(
-                        "--tetherframe\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
-                        jpeg.len()
-                    )
-                    .as_bytes(),
-                );
-                frame.extend_from_slice(&jpeg);
-                frame.extend_from_slice(b"\r\n");
+                let payload = if multipart {
+                    let mut frame = Vec::with_capacity(jpeg.len() + 96);
+                    frame.extend_from_slice(
+                        format!(
+                            "--tetherframe\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
+                            jpeg.len()
+                        )
+                        .as_bytes(),
+                    );
+                    frame.extend_from_slice(&jpeg);
+                    frame.extend_from_slice(b"\r\n");
+                    frame
+                } else {
+                    jpeg
+                };
                 if tx.is_closed() {
                     let _ = child.kill().await;
                     return;
                 }
-                let _ = tx.try_send(frame);
+                let _ = tx.try_send(payload);
             }
         }
         let _ = child.kill().await;

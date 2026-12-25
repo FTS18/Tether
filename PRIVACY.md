@@ -16,6 +16,6 @@ All external requests are strictly optional and user-configurable via `.env`:
 - **Auto game lookup (`AUTO_LOOKUP_ENABLED=true`):** Sends the cleaned executable/game title (skipping browsers, editors, and system shells) once to the public PCGamingWiki API and caches results locally.
 - **Vision OCR API (`VISION_API_PROVIDER=gemini|openai|ollama`):** Disabled by default (`none`). Only invoked if you supply your own API key or local Ollama endpoint.
 - **Update check (`TETHER_UPDATE_FEED_URL`):** Only checks the feed URL you configure when you click **Check for Updates**.
-- **WebRTC remote play (`TETHER_SIGNALING_URL`):** Disabled by default. When configured, signaling only exchanges SDP/ICE metadata; streams are DTLS-encrypted peer-to-peer.
+- **Remote web relay (`TETHER_REMOTE_ENABLED`, default `true`):** Registers an ephemeral room on `tether-signaling.dubeyananay.workers.dev` (Cloudflare Workers + Durable Objects SQLite) storing only **SHA-256 token hashes** (`host`, `join`, `admin`), host name, and a bounded 50-row audit log (auto-purged after 24h idle). No accounts, ads, or persistent screen storage exist. Set `TETHER_REMOTE_ENABLED=false` for strict LAN-only operation.
 
 Live copy: https://tetherio.pages.dev/privacy · Security policy: [SECURITY.md](SECURITY.md)

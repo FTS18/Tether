@@ -47,11 +47,14 @@
       </section>
 
       <section>
-        <h2>3. Remote WebRTC signaling (opt-in)</h2>
+        <h2>3. Public web relay (Durable Objects SQLite)</h2>
         <p>
-          If you deploy or enable the signaling Worker for away-from-home play, it relays only
-          ephemeral SDP and ICE negotiation messages. Video and input remain DTLS-encrypted
-          peer-to-peer between your devices.
+          To allow playing at <code>/play/</code> and managing slots at <code>/host/</code> from
+          any network without TLS certificate prompts, <code>Tether.exe</code> registers an
+          authenticated room on Cloudflare Workers (<code>tether-signaling</code>). Only SHA-256
+          hashes of your random room tokens, host name, and a capped 50-event audit log are stored
+          in per-room SQLite and purged after 24 hours of inactivity. Set
+          <code>TETHER_REMOTE_ENABLED=false</code> for strictly offline LAN mode.
         </p>
       </section>
     </main>

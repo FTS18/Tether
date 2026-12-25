@@ -12,7 +12,9 @@
 Universal, local-first virtual controller host and mobile gamepad for Windows. Turn phones on your Wi-Fi into real virtual **Xbox 360** or **DualShock 4** controllers with optional hardware-accelerated screen streaming, WASAPI loopback audio, and automatic per-game control labels.
 
 - **Website:** https://tetherio.pages.dev
-- **Interactive Web Controller Preview:** https://tetherio.pages.dev/play/
+- **Play on Web:** https://tetherio.pages.dev/play/ *(scan the **Public Web** QR from `Tether.exe` for live play anywhere, or use preview mode)*
+- **Remote Host Dashboard:** https://tetherio.pages.dev/host/ *(paste your Room Code + Admin Token from `Tether.exe`)*
+- **Relay Worker (Cloudflare DO SQLite):** `https://tether-signaling.dubeyananay.workers.dev`
 - **Downloads & Checksums:** https://github.com/FTS18/Tether/releases/latest
 - **Privacy Policy:** [PRIVACY.md](PRIVACY.md) · https://tetherio.pages.dev/privacy
 
@@ -27,7 +29,7 @@ Universal, local-first virtual controller host and mobile gamepad for Windows. T
 Browsers block public `https://` pages from calling unsigned `http://` or self-signed `wss://192.168.x.x` LAN hosts (Mixed Content + Private Network Access). Tether uses three modes:
 1. **Android APK (`tether://pair` / UDP `45876`):** one-tap LAN discovery and pairing with zero cert warnings.
 2. **Direct Host HTTPS URL (`https://<lan-ip>:8765/play`):** served straight from your PC offline for iOS/Android PWA browsers.
-3. **Web Preview / Remote Room (`/play/`):** interactive browser controller at [tetherio.pages.dev/play/](https://tetherio.pages.dev/play/) with a LAN launcher and WebRTC room-code UI (`signaling/`).
+3. **Public Web Relay (`/play/` & `/host/`):** scan the **Public Web** QR from `Tether.exe` to play at [tetherio.pages.dev/play/](https://tetherio.pages.dev/play/) or manage seats at [tetherio.pages.dev/host/](https://tetherio.pages.dev/host/) via Cloudflare Durable Objects SQLite (token-authenticated; set `TETHER_REMOTE_ENABLED=false` for strict LAN-only mode).
 
 ## Repository Layout
 | Path | Purpose |

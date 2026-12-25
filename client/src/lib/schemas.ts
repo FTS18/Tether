@@ -198,6 +198,17 @@ export const hostStateSchema = z.object({
   pairUrl: z.string(),
   deepLink: z.string().optional(),
   roomCode: z.string().optional(),
+  remote: z
+    .object({
+      enabled: z.boolean(),
+      connected: z.boolean(),
+      signalingUrl: z.string(),
+      roomCode: z.string(),
+      playUrl: z.string(),
+      hostUrl: z.string(),
+      lastError: z.string().nullable(),
+    })
+    .optional(),
   pinEnabled: z.boolean().default(false),
   driver: z.object({
     kind: driverKindSchema,

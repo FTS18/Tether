@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Lock, Unlock } from "lucide-react";
 import QRCode from "qrcode";
 import { setRoomPin } from "@/lib/hostApi";
+import type { RemoteStatus } from "@/types/session";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -10,6 +11,7 @@ interface PairingPanelProps {
   pairUrl: string;
   deepLink?: string;
   roomCode?: string;
+  remote?: RemoteStatus;
   lanIps: string[];
   port: number;
   pinEnabled: boolean;
@@ -21,17 +23,25 @@ export function PairingPanel({
   pairUrl,
   deepLink,
   roomCode,
+  remote,
   lanIps,
   port,
   pinEnabled,
   onOpenLocalPad,
   onError,
 }: PairingPanelProps) {
-  const [qrMode, setQrMode] = useState<"web" | "apk">("web");
+  const hasRemote = Boolean(remote?.playUrl);
+  const [qrMode, setQrMode] = useState<"web" | "apk" | "public">("web");
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [copied, setCopied] = useState(false);
+  const [copiedHost, setCopiedHost] = useState(false);
   const [pinDraft, setPinDraft] = useState("");
-  const activeQrTarget = qrMode === "apk" && deepLink ? deepLink : pairUrl;
+  const activeQrTarget =
+    qrMode === "public" && remote?.playUrl
+      ? remote.playUrl
+      : qrMode === "apk" && deepLink
+        ? deepLink
+        : pairUrl;
 
   useEffect(() => {
     let active = true;
@@ -53,11 +63,22 @@ export function PairingPanel({
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(pairUrl);
+      await navigator.clipboard.writeText(activeQrTarget);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
       setCopied(false);
+    }
+  };
+
+  const handleCopyRemoteHost = async () => {
+    if (!remote?.hostUrl) return;
+    try {
+      await navigator.clipboard.writeText(remote.hostUrl);
+      setCopiedHost(true);
+      window.setTimeout(() => setCopiedHost(false), 1600);
+    } catch {
+      setCopiedHost(false);
     }
   };
 
@@ -91,22 +112,49 @@ export function PairingPanel({
         </Badge>
       </div>
 
-      {deepLink ? (
-        <div className="grid grid-cols-2 gap-1 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) p-1">
-          {(["web", "apk"] as const).map((mode) => (
+      {deepLink || hasRemote ? (
+        <div
+          className={`grid gap-1 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) p-1 ${
+            hasRemote && deepLink ? "grid-cols-3" : "grid-cols-2"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => setQrMode("web")}
+            className={`rounded-[7px] py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
+              qrMode === "web"
+                ? "bg-(--accent-primary) font-semibold text-(--bg-well)"
+                : "text-(--text-secondary) hover:text-(--text-primary)"
+            }`}
+          >
+            LAN URL
+          </button>
+          {deepLink ? (
             <button
-              key={mode}
               type="button"
-              onClick={() => setQrMode(mode)}
+              onClick={() => setQrMode("apk")}
               className={`rounded-[7px] py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
-                qrMode === mode
+                qrMode === "apk"
                   ? "bg-(--accent-primary) font-semibold text-(--bg-well)"
                   : "text-(--text-secondary) hover:text-(--text-primary)"
               }`}
             >
-              {mode === "web" ? "Browser URL" : "APK Deep-Link"}
+              APK Link
             </button>
-          ))}
+          ) : null}
+          {hasRemote ? (
+            <button
+              type="button"
+              onClick={() => setQrMode("public")}
+              className={`rounded-[7px] py-1 font-mono text-[10px] uppercase tracking-wider transition-colors ${
+                qrMode === "public"
+                  ? "bg-(--accent-primary) font-semibold text-(--bg-well)"
+                  : "text-(--text-secondary) hover:text-(--text-primary)"
+              }`}
+            >
+              Public Web
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -138,11 +186,27 @@ export function PairingPanel({
       </div>
 
       {roomCode ? (
-        <div className="flex items-center justify-between rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-1.5 text-(length:--text-xs)">
-          <span className="text-(--text-muted)">Room code (WebRTC)</span>
-          <code className="font-mono font-semibold tracking-wider text-(--text-primary)">
-            {roomCode}
-          </code>
+        <div className="space-y-1.5 rounded-[10px] border border-(--border-subtle) bg-(--bg-well) px-3 py-2 text-(length:--text-xs)">
+          <div className="flex items-center justify-between">
+            <span className="text-(--text-muted)">
+              {remote?.connected ? "Cloud relay online" : "Room code"}
+            </span>
+            <code className="font-mono font-semibold tracking-wider text-(--text-primary)">
+              {roomCode}
+            </code>
+          </div>
+          {remote?.hostUrl ? (
+            <div className="flex items-center justify-between gap-2 border-t border-(--border-subtle) pt-1.5">
+              <span className="text-(--text-muted)">Remote /host link</span>
+              <button
+                type="button"
+                onClick={() => void handleCopyRemoteHost()}
+                className="font-mono text-[10px] text-(--accent-primary) hover:underline"
+              >
+                {copiedHost ? "Copied!" : "Copy Admin URL"}
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

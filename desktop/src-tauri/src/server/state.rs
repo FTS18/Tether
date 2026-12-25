@@ -11,6 +11,7 @@ use crate::auto_controls::lookup::AutoLookupCache;
 use crate::auto_controls::watcher::HudPromptWatcher;
 use crate::config::{discover_lan_ipv4, Settings};
 use crate::discovery::spawn_discovery_service;
+use crate::remote::{spawn_remote_bridge, RemoteStatus};
 use crate::domain::{
     ControlContext, ControllerType, ForegroundWindowInfo, PromptPulseItem, ResolvedProfile,
 };
@@ -29,6 +30,7 @@ pub type WsSender = mpsc::UnboundedSender<String>;
 struct HubInner {
     hosts: HashMap<String, WsSender>,
     clients: HashMap<String, (String, WsSender)>,
+    remote_host: Option<WsSender>,
 }
 
 pub struct BroadcastHub {
@@ -48,6 +50,10 @@ impl BroadcastHub {
 
     pub async fn unregister_host(&self, id: &str) {
         self.inner.lock().await.hosts.remove(id);
+    }
+
+    pub async fn set_remote_host_tx(&self, tx: Option<WsSender>) {
+        self.inner.lock().await.remote_host = tx;
     }
 
     pub async fn register_client(&self, client_id: String, conn_id: String, tx: WsSender) -> Option<WsSender> {
@@ -78,6 +84,11 @@ impl BroadcastHub {
         let msg = payload.to_string();
         let mut inner = self.inner.lock().await;
         inner.hosts.retain(|_, tx| tx.send(msg.clone()).is_ok());
+        if let Some(remote_tx) = &inner.remote_host {
+            if remote_tx.send(msg).is_err() {
+                inner.remote_host = None;
+            }
+        }
     }
 
     pub async fn broadcast_clients(&self, payload: &Value) {
@@ -122,6 +133,7 @@ pub struct AppState {
     pub signaling: Arc<SignalingRooms>,
     pub http_client: reqwest::Client,
     room_code: String,
+    remote_status: RwLock<RemoteStatus>,
     session: RwLock<SessionState>,
     stop_tx: broadcast::Sender<()>,
 }
@@ -171,6 +183,11 @@ impl AppState {
             http_client,
             signaling: Arc::new(SignalingRooms::default()),
             room_code,
+            remote_status: RwLock::new(RemoteStatus {
+                enabled: settings.remote_enabled,
+                signaling_url: settings.signaling_url.clone(),
+                ..RemoteStatus::default()
+            }),
             session: RwLock::new(SessionState {
                 auto_mode: true,
                 context_mode: ControlContext::Gameplay,
@@ -338,6 +355,26 @@ impl AppState {
         changed || slots_changed
     }
 
+    pub fn set_remote_status(&self, status: RemoteStatus) {
+        if let Ok(mut g) = self.remote_status.write() {
+            *g = status;
+        }
+    }
+
+    pub fn update_remote_error(&self, connected: bool, last_error: Option<String>) {
+        if let Ok(mut g) = self.remote_status.write() {
+            g.connected = connected;
+            g.last_error = last_error;
+        }
+    }
+
+    pub fn remote_status(&self) -> RemoteStatus {
+        self.remote_status
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
     pub async fn build_host_snapshot(&self) -> Value {
         let ips = self.lan_ips.read().map(|v| v.clone()).unwrap_or_default();
         let pin_enabled = self
@@ -345,6 +382,7 @@ impl AppState {
             .read()
             .map(|s| !s.join_pin.is_empty())
             .unwrap_or(false);
+        let remote = self.remote_status();
         json!({
             "type": "host_state",
             "buildId": self.current_build_id(),
@@ -353,7 +391,8 @@ impl AppState {
             "lanIps": ips,
             "pairUrl": self.pair_url(),
             "deepLink": self.pair_deep_link(),
-            "roomCode": self.room_code(),
+            "roomCode": if !remote.room_code.is_empty() { remote.room_code.clone() } else { self.room_code() },
+            "remote": remote,
             "pinEnabled": pin_enabled,
             "driver": self.driver_factory.status(),
             "stream": self.stream_manager.status().await,
@@ -455,6 +494,7 @@ impl AppState {
         });
 
         spawn_discovery_service(Arc::clone(self), self.stop_tx.subscribe());
+        spawn_remote_bridge(Arc::clone(self), self.stop_tx.subscribe());
 
         let hub_for_has = Arc::clone(&self.hub);
         let hub_for_send = Arc::clone(&self.hub);

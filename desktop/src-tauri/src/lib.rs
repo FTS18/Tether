@@ -4,6 +4,8 @@ pub mod discovery;
 pub mod domain;
 pub mod drivers;
 pub mod input_bridge;
+pub mod remote;
+pub mod remote_admin;
 pub mod resolver;
 pub mod server;
 pub mod setup_checks;

@@ -97,6 +97,7 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
                   pairUrl={snapshot.pairUrl}
                   deepLink={snapshot.deepLink}
                   roomCode={snapshot.roomCode}
+                  remote={snapshot.remote}
                   lanIps={snapshot.lanIps}
                   port={snapshot.port}
                   pinEnabled={snapshot.pinEnabled}

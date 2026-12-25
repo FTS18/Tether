@@ -26,9 +26,9 @@
         <span>Tether</span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="./play/">Web Controller</a>
+        <a href="./play/">Play</a>
+        <a href="./host/">Remote Host</a>
         <a href="#downloads">Downloads</a>
-        <a href="#how-it-works">How It Connects</a>
         <a href="./privacy">Policy</a>
         <a href="https://github.com/FTS18/Tether">GitHub</a>
       </nav>
@@ -128,11 +128,13 @@
             </p>
           </article>
           <article class="card card-subtle">
-            <span class="step">03 · WebRTC Room Code (WAN)</span>
-            <h3>Play Away From Home</h3>
+            <span class="step">03 · Public Web Relay (LAN + WAN)</span>
+            <h3>Play &amp; Manage From Anywhere</h3>
             <p>
-              Hosted web controllers negotiate via an optional stateless signaling Worker,
-              then connect peer-to-peer over DTLS-encrypted WebRTC.
+              Scan the <strong>Public Web</strong> QR from <code>Tether.exe</code> to open
+              <a href="./play/" style="color: var(--accent-primary);">/play/</a> or
+              <a href="./host/" style="color: var(--accent-primary);">/host/</a> via Cloudflare
+              Durable Objects SQLite with per-room token auth.
             </p>
           </article>
         </div>

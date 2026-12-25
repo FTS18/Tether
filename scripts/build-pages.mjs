@@ -7,7 +7,8 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const clientDir = path.join(rootDir, "client");
 const siteDir = path.join(rootDir, "site");
 const outDir = path.join(rootDir, "dist-pages");
-const playOutDir = path.join(outDir, "play");
+const signalingUrl =
+  process.env.VITE_SIGNALING_URL || "https://tether-signaling.dubeyananay.workers.dev";
 
 function run(cmd, args, cwd, extraEnv = {}) {
   const res = spawnSync(cmd, args, {
@@ -21,6 +22,25 @@ function run(cmd, args, cwd, extraEnv = {}) {
   }
 }
 
+function rewriteManifest(targetDir, prefix) {
+  const manifestPath = path.join(targetDir, "manifest.webmanifest");
+  if (!fs.existsSync(manifestPath)) return;
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  manifest.id = prefix;
+  manifest.start_url = prefix;
+  manifest.scope = prefix;
+  if (Array.isArray(manifest.icons)) {
+    manifest.icons = manifest.icons.map((icon) => ({
+      ...icon,
+      src:
+        typeof icon.src === "string" && icon.src.startsWith("/")
+          ? `${prefix.replace(/\/$/, "")}${icon.src}`
+          : icon.src,
+    }));
+  }
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+}
+
 if (!fs.existsSync(path.join(clientDir, "node_modules"))) {
   run("npm", ["ci", "--no-audit", "--no-fund"], clientDir);
 }
@@ -29,35 +49,22 @@ fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 fs.cpSync(siteDir, outDir, { recursive: true });
 
+const playOutDir = path.join(outDir, "play");
 run("npx", ["vite", "build", "--outDir", playOutDir], clientDir, {
   VITE_BASE_PATH: "/play/",
   VITE_HOSTED_WEB: "1",
+  VITE_SIGNALING_URL: signalingUrl,
 });
+rewriteManifest(playOutDir, "/play/");
 
-// Rewrite manifest URLs for the /play/ subpath without mutating the LAN/APK manifest.
-const manifestPath = path.join(playOutDir, "manifest.webmanifest");
-if (fs.existsSync(manifestPath)) {
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-  manifest.id = "/play/";
-  manifest.start_url = "/play/";
-  manifest.scope = "/play/";
-  if (Array.isArray(manifest.icons)) {
-    manifest.icons = manifest.icons.map((icon) => ({
-      ...icon,
-      src: typeof icon.src === "string" && icon.src.startsWith("/")
-        ? `/play${icon.src}`
-        : icon.src,
-    }));
-  }
-  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
-}
-
-// Cloudflare Pages automatically serves /play/index.html for /play without wildcard loop rules.
-fs.writeFileSync(
-  path.join(outDir, "_redirects"),
-  "",
-  "utf8",
-);
+const hostOutDir = path.join(outDir, "host");
+run("npx", ["vite", "build", "--outDir", hostOutDir], clientDir, {
+  VITE_BASE_PATH: "/host/",
+  VITE_HOSTED_WEB: "1",
+  VITE_HOSTED_MODE: "host",
+  VITE_SIGNALING_URL: signalingUrl,
+});
+rewriteManifest(hostOutDir, "/host/");
 
 fs.writeFileSync(
   path.join(outDir, "_headers"),
@@ -71,4 +78,4 @@ fs.writeFileSync(
   "utf8",
 );
 
-console.log(`Built Cloudflare Pages output at ${outDir}`);
+console.log(`Built Cloudflare Pages output (/play/ + /host/) at ${outDir}`);
