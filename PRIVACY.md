@@ -17,3 +17,5 @@ All external requests are strictly optional and user-configurable via `.env`:
 - **Vision OCR API (`VISION_API_PROVIDER=gemini|openai|ollama`):** Disabled by default (`none`). Only invoked if you supply your own API key or local Ollama endpoint.
 - **Update check (`TETHER_UPDATE_FEED_URL`):** Only checks the feed URL you configure when you click **Check for Updates**.
 - **WebRTC remote play (`TETHER_SIGNALING_URL`):** Disabled by default. When configured, signaling only exchanges SDP/ICE metadata; streams are DTLS-encrypted peer-to-peer.
+
+Live copy: https://tetherio.pages.dev/privacy · Security policy: [SECURITY.md](SECURITY.md)

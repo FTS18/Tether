@@ -1,0 +1,32 @@
+name: Game Profile Request
+description: Share or request accurate button labels and layouts for a game.
+title: "[profile]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: game
+    attributes:
+      label: Game Name & Executable
+      placeholder: "e.g. Elden Ring (eldenring.exe)"
+    validations:
+      required: true
+  - type: dropdown
+    id: pad
+    attributes:
+      label: Controller Type
+      options:
+        - Xbox 360 (XInput)
+        - DualShock 4
+    validations:
+      required: true
+  - type: textarea
+    id: bindings
+    attributes:
+      label: Button Labels / Hints
+      placeholder: |
+        A: Dodge / Confirm
+        B: Back / Cancel
+        LB: Guard
+        RB: Light Attack
+    validations:
+      required: true

@@ -1,32 +1,80 @@
+<p align="center">
+  <img src="site/og-image.png" alt="Tether — Local-First PC Controller & Streaming" width="100%" />
+</p>
+
 # Tether
 
-Universal, local-first virtual controller host and mobile gamepad for Windows. Built in **Rust + Tauri v2** (~13 MB standalone `.exe` (3.8 MiB NSIS installer)) with a **React 19 + TypeScript** controller UI, **Android APK**, and zero-account privacy model.
+[![CI](https://github.com/FTS18/Tether/actions/workflows/ci.yml/badge.svg)](https://github.com/FTS18/Tether/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/FTS18/Tether?label=release)](https://github.com/FTS18/Tether/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-5ca9e6.svg)](LICENSE)
+[![Website](https://img.shields.io/badge/web-tetherio.pages.dev-5ec28f.svg)](https://tetherio.pages.dev)
 
-## Quick Start (Recommended — Native Desktop App)
-Double-click **Tether** on your Desktop (or run `Tether.exe`).
-- Runs silently in the Windows system tray (closing the window keeps phones connected).
-- First launch **Setup & Privacy** card checks **ViGEmBus**, **FFmpeg**, **Firewall (TCP 8765)**, **Local HTTPS CA**, and **Updates**.
-- Use **Tray → Copy Phone URL** or scan the **Browser URL** / **APK Deep-Link (`tether://pair`)** QR code.
+Universal, local-first virtual controller host and mobile gamepad for Windows. Turn phones on your Wi-Fi into real virtual **Xbox 360** or **DualShock 4** controllers with optional hardware-accelerated screen streaming, WASAPI loopback audio, and automatic per-game control labels.
 
-## Project Layout
-- `desktop/src-tauri/` — Native Rust + Tauri v2 host (`axum`, `vigem-client`, native WinRT OCR, `wasapi`, FFmpeg fMP4/MJPEG, UDP auto-discovery, WebRTC signaling)
-- `client/` — React 19 + Tailwind v4 controller/host UI + Capacitor Android APK (`client/android/`)
-- `site/` — Static landing & download website ready for Cloudflare Pages (`$0/mo`)
-- `signaling/` — Optional Cloudflare Workers + Durable Objects WebRTC signaling relay for remote WAN play
-- `server/` — Original Python FastAPI host kept as backup/reference
-- `PRIVACY.md`, `SECURITY.md`, `LICENSE`, `scripts/release-guide.md`
+- **Website:** https://tetherio.pages.dev
+- **Interactive Web Controller Preview:** https://tetherio.pages.dev/play/
+- **Downloads & Checksums:** https://github.com/FTS18/Tether/releases/latest
+- **Privacy Policy:** [PRIVACY.md](PRIVACY.md) · https://tetherio.pages.dev/privacy
 
-## Dev Mode (True Vite Auto-HMR)
-1. Start `Tether.exe`.
-2. In `client/`, run `npm run dev`.
-`Tether.exe` automatically proxies non-API HTTP & HMR WebSockets to `http://127.0.0.1:5173`, giving ~50 ms React HMR on **both** the Desktop WebView2 window and connected Android phones over HTTPS.
+## Quick Start (Windows Host)
+1. Download `Tether_0.2.0_x64-setup.exe` (3.8 MiB NSIS installer) or portable `Tether.exe` (~13 MB) from [Releases](https://github.com/FTS18/Tether/releases/latest).
+2. If Windows SmartScreen warns on an unsigned build, click **More info → Run anyway** (verify against `SHA256SUMS.txt`).
+3. On first launch, check the **Setup & Privacy** card for **ViGEmBus**, **FFmpeg**, **Firewall (TCP 8765)**, and **Local HTTPS CA**.
+4. Set your home Wi-Fi profile to **Private** and click **Allow LAN Port (Admin)** in the tray (or Setup card) so phones can reach TCP `8765` and UDP `45876`.
+5. Pair your phone via **Find Host PCs on Wi-Fi** (Android APK), **`tether://pair`** QR code, or the laptop's direct HTTPS URL (`https://<lan-ip>:8765/play`).
 
-## Build Checks
-- Rust tests: `cd desktop/src-tauri && cargo test`
-- NSIS Installer: `cd desktop/src-tauri && npx @tauri-apps/cli@2 build --bundles nsis`
-- Client checks: `cd client && npm run typecheck && npm run lint && npm test && npm run build`
-- Android APK: `.\scripts\build-android-apk.ps1 -HostUrl 'https://<lan-ip>:8765/play'`
-- Release/signing/Cloudflare guide: [scripts/release-guide.md](scripts/release-guide.md)
+## Pairing Modes (Why Public Sites Don't Connect to LAN Directly)
+Browsers block public `https://` pages from calling unsigned `http://` or self-signed `wss://192.168.x.x` LAN hosts (Mixed Content + Private Network Access). Tether uses three modes:
+1. **Android APK (`tether://pair` / UDP `45876`):** one-tap LAN discovery and pairing with zero cert warnings.
+2. **Direct Host HTTPS URL (`https://<lan-ip>:8765/play`):** served straight from your PC offline for iOS/Android PWA browsers.
+3. **Web Preview / Remote Room (`/play/`):** interactive browser controller at [tetherio.pages.dev/play/](https://tetherio.pages.dev/play/) with a LAN launcher and WebRTC room-code UI (`signaling/`).
 
-## Security & Privacy
-See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md). Never commit or share `certs/tether-key.pem` or `*-rootCA-key.pem`.
+## Repository Layout
+| Path | Purpose |
+| --- | --- |
+| `desktop/src-tauri/` | Native Rust + Tauri v2 Windows host (`axum`, `vigem-client`, WinRT OCR, `wasapi`, FFmpeg fMP4/MJPEG, UDP discovery, `/ws/webrtc` relay) |
+| `client/` | React 19 + TypeScript + Tailwind v4 controller/host UI + Capacitor Android APK (`client/android/`) |
+| `site/` | Static landing page, privacy policy, and `og-image.png` deployed automatically via Cloudflare Pages |
+| `signaling/` | Optional Cloudflare Workers + Durable Objects WebRTC signaling relay |
+| `scripts/` | Build scripts (`build-pages.mjs`, `build-android-apk.ps1`), firewall/TLS helpers, and [release-guide.md](scripts/release-guide.md) |
+| `server/` | Earlier Python FastAPI implementation kept as a reference alongside its `pytest` suite |
+
+## Development & Hot Reload
+```powershell
+# 1. Start the native host
+.\Tether.exe
+
+# 2. Start Vite HMR in client/ (proxies through Tether.exe on LAN HTTPS + WebView2)
+cd client
+npm install
+npm run dev
+```
+
+## Verification Commands
+```powershell
+# Client & Cloudflare Pages bundle
+npm --prefix client run typecheck
+npm --prefix client run lint
+npm --prefix client test
+npm --prefix client run build
+node scripts/build-pages.mjs
+
+# Rust desktop host
+cargo test --manifest-path desktop/src-tauri/Cargo.toml
+
+# Signaling Worker
+cd signaling && npm install && npx tsc --noEmit
+
+# Python backup server (Windows)
+cd server && pytest
+```
+
+## Documentation
+- [CONTRIBUTING.md](CONTRIBUTING.md) — local setup, tests, and game profile submissions
+- [DECISIONS.md](DECISIONS.md) — architecture and protocol decisions
+- [PRIVACY.md](PRIVACY.md) — local-first data model and optional outbound requests
+- [SECURITY.md](SECURITY.md) — TLS key handling, PIN protection, and private advisories
+- [scripts/release-guide.md](scripts/release-guide.md) — installers, code signing, auto-updater keys, SignPath, and Cloudflare deployment
+
+## License
+[MIT](LICENSE) — © 2026 Tether Contributors.

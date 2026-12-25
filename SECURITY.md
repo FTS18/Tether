@@ -13,4 +13,4 @@ Active development targets the `0.2.x` native Rust + Tauri v2 desktop host and m
 - Disk asset serving canonicalizes requested paths and blocks directory traversal outside `client/dist/`.
 
 ## Reporting a Vulnerability
-Open a private security advisory on the repository host (do not post exploit steps, private keys, or credentials in public issues).
+Open a private security advisory at https://github.com/FTS18/Tether/security/advisories/new (do not post exploit steps, private keys, or credentials in public issues).

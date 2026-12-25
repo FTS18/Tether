@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  client:
+    name: Client & Hosted Site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm --prefix client ci --no-audit --no-fund
+      - run: npm --prefix client run typecheck
+      - run: npm --prefix client run lint
+      - run: npm --prefix client test
+      - run: npm --prefix client run build
+      - run: node scripts/build-pages.mjs
+
+  signaling:
+    name: Signaling Worker Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - working-directory: signaling
+        run: npm install --no-audit --no-fund && npx tsc --noEmit
+
+  server-backup:
+    name: Python Backup Server (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e "./server[dev]"
+      - run: ruff check server/app server/tests
+      - run: mypy --config-file server/pyproject.toml server/app
+      - run: pytest server/tests
+
+  rust-host:
+    name: Rust Desktop Host (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm --prefix client ci --no-audit --no-fund
+      - run: npm --prefix client run build
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml

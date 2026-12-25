@@ -1,5 +1,6 @@
 param(
-    [string]$HostUrl = 'http://10.147.38.37:8765/play'
+    [string]$HostUrl = 'https://tetherio.pages.dev/play',
+    [switch]$EmbedLocalCa
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,10 +34,26 @@ try {
     }
 
     $rootCa = Join-Path $rootDir 'certs\tether-rootCA.pem'
-    if (Test-Path $rootCa) {
-        $rawDir = Join-Path $androidDir 'app\src\main\res\raw'
+    $netCfgPath = Join-Path $androidDir 'app\src\main\res\xml\network_security_config.xml'
+    $rawDir = Join-Path $androidDir 'app\src\main\res\raw'
+    if ($EmbedLocalCa -and (Test-Path $rootCa)) {
         New-Item -ItemType Directory -Path $rawDir -Force | Out-Null
         Copy-Item -Path $rootCa -Destination (Join-Path $rawDir 'tether_ca.pem') -Force
+        Set-Content -Path $netCfgPath -Encoding UTF8 -Value @'
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+  <base-config cleartextTrafficPermitted="true">
+    <trust-anchors>
+      <certificates src="system" />
+      <certificates src="user" />
+      <certificates src="@raw/tether_ca" />
+    </trust-anchors>
+  </base-config>
+</network-security-config>
+'@
+    } else {
+        $oldRaw = Join-Path $rawDir 'tether_ca.pem'
+        if (Test-Path $oldRaw) { Remove-Item $oldRaw -Force }
     }
 
     Push-Location $androidDir

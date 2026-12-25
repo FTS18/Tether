@@ -15,8 +15,10 @@ __pycache__/
 client/node_modules/
 client/dist/
 client/.vite/
+dist-pages/
 signaling/node_modules/
 signaling/.wrangler/
+.wrangler/
 *.tsbuildinfo
 
 # Rust & compiled binaries

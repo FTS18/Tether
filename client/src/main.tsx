@@ -8,9 +8,15 @@ if (!rootEl) {
   throw new Error("Root container element #root is missing.");
 }
 
-if ("serviceWorker" in navigator && window.isSecureContext) {
+if (
+  "serviceWorker" in navigator &&
+  window.isSecureContext &&
+  import.meta.env.VITE_HOSTED_WEB !== "1"
+) {
   window.addEventListener("load", () => {
-    void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    void navigator.serviceWorker
+      .register(`${import.meta.env.BASE_URL}sw.js`)
+      .catch(() => undefined);
   });
 }
 

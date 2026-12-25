@@ -1,0 +1,46 @@
+name: Bug Report
+description: Report a crash, input issue, streaming bug, or build failure.
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Windows Host (Tether.exe / Rust)
+        - Android APK
+        - Web Controller / PWA
+        - Auto-Controls / OCR
+        - Screen / Audio Streaming
+        - Website / Docs
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Tether Version
+      placeholder: "v0.2.0"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Launch Tether.exe
+        2. Connect phone via...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "Windows 11, GPU (e.g. RTX 3050), ViGEmBus version, Android version / browser"
