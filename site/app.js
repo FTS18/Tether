@@ -4,7 +4,7 @@
   if (!room) return;
   const notice = document.createElement("p");
   notice.className = "eyebrow";
-  notice.textContent = `Room ${room.toUpperCase()} ready — open Tether APK or host pairing view to connect via WebRTC.`;
-  const hero = document.querySelector(".hero");
-  if (hero) hero.appendChild(notice);
+  notice.textContent = "Cloud room links were removed in v0.3.0 — pair over local Wi-Fi using Tether.exe QR or Find Host PCs in the Android APK.";
+  const target = document.querySelector(".hero-content");
+  if (target) target.prepend(notice);
 })();

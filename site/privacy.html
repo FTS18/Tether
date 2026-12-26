@@ -10,51 +10,63 @@
       href="https://fonts.googleapis.com/css2?family=Anton&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <header class="site-header container">
-      <a class="brand" href="./index.html">
-        <span class="brand-mark" aria-hidden="true">T</span>
-        <span>Tether</span>
-      </a>
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="./index.html">Home</a>
-        <a href="https://github.com/FTS18/Tether/blob/main/SECURITY.md">Security</a>
-      </nav>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="./index.html" aria-label="Tether home">
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span>Tether</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="./index.html">Home</a>
+          <a href="./index.html#downloads">Downloads</a>
+          <a href="https://github.com/FTS18/Tether/blob/main/SECURITY.md">Security</a>
+          <a href="https://github.com/FTS18/Tether">GitHub</a>
+        </nav>
+      </div>
     </header>
 
     <main class="container policy-doc">
-      <p class="eyebrow">Privacy Policy · Last updated 2026-12-26</p>
-      <h1>Local-first by design.</h1>
-      <p class="hero-copy">
-        Tether runs directly on your own Windows PC and mobile devices over your local Wi-Fi or
-        hotspot. There are no accounts, no analytics SDKs, and no cloud relay servers.
-      </p>
-
-      <section>
-        <h2>1. Data staying on your PC</h2>
-        <p>
-          Screen streaming frames, loopback game audio, virtual gamepad inputs, keyboard splitter
-          mappings, HUD prompt scans (Windows WinRT OCR), user button bindings, and your TLS Root
-          CA private key stay strictly on your device and local Wi-Fi network.
+      <div class="policy-inner">
+        <p class="eyebrow">Privacy Policy · Last updated 2026-12-26</p>
+        <h1>Local-first by design.</h1>
+        <p class="hero-copy">
+          Tether runs directly on your own Windows PC and mobile devices over your local Wi-Fi or
+          hotspot. There are no accounts, no analytics SDKs, and no cloud relay servers.
         </p>
-      </section>
 
-      <section>
-        <h2>2. Optional outbound requests</h2>
-        <p>
-          Only opt-in features contact external services:
-          PCGamingWiki metadata lookup (disable via <code>AUTO_LOOKUP_ENABLED=false</code>),
-          optional vision OCR if you supply your own API key (<code>VISION_API_PROVIDER</code>),
-          and optional update manifest checks (<code>TETHER_UPDATE_FEED_URL</code>).
-        </p>
-      </section>
+        <section>
+          <h2>1. Data staying on your PC</h2>
+          <p>
+            Screen streaming frames, loopback game audio, virtual gamepad inputs, keyboard splitter
+            mappings, HUD prompt scans (Windows WinRT OCR), user button bindings, and your TLS Root
+            CA private key stay strictly on your device and local Wi-Fi network.
+          </p>
+        </section>
+
+        <section>
+          <h2>2. Optional outbound requests</h2>
+          <p>
+            Only opt-in features contact external services:
+            PCGamingWiki metadata lookup (disable via <code>AUTO_LOOKUP_ENABLED=false</code>),
+            optional vision OCR if you supply your own API key (<code>VISION_API_PROVIDER</code>),
+            and optional update manifest checks (<code>TETHER_UPDATE_FEED_URL</code>).
+          </p>
+        </section>
+      </div>
     </main>
 
-    <footer class="site-footer container">
-      <span>Tether · MIT Open-Source</span>
-      <a href="./index.html">Back to home</a>
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>Tether · MIT Open-Source</span>
+        <div class="footer-links">
+          <a href="./index.html">Home</a>
+          <a href="https://github.com/FTS18/Tether">Source Code</a>
+        </div>
+      </div>
     </footer>
   </body>
 </html>

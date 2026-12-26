@@ -23,147 +23,196 @@
       href="https://fonts.googleapis.com/css2?family=Anton&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <header class="site-header container">
-      <a class="brand" href="./index.html" aria-label="Tether home">
-        <span class="brand-mark" aria-hidden="true">T</span>
-        <span>Tether</span>
-      </a>
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#downloads">Downloads</a>
-        <a href="#how-it-works">Setup</a>
-        <a href="./privacy.html">Privacy</a>
-        <a href="https://github.com/FTS18/Tether">GitHub</a>
-      </nav>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="./index.html" aria-label="Tether home">
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span>Tether</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#downloads">Downloads</a>
+          <a href="#how-it-works">Setup</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="https://github.com/FTS18/Tether">GitHub</a>
+        </nav>
+      </div>
     </header>
 
     <main>
-      <section class="hero container">
-        <p class="eyebrow">Open-Source · Pure LAN · Rust + Tauri v2 · Zero Accounts</p>
-        <h1>Play PC games from any phone — 100% local, zero cloud lag.</h1>
-        <p class="hero-copy">
-          Tether turns phones on your Wi-Fi or hotspot into real virtual Xbox 360 or DualShock 4
-          controllers with hardware-accelerated screen streaming, WASAPI game audio,
-          auto-detected per-game labels, and a built-in Keyboard Splitter.
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="https://github.com/FTS18/Tether/releases/latest">
-            Download Windows Host (.exe)
-          </a>
-          <a class="btn btn-surface" href="https://github.com/FTS18/Tether/releases/latest">
-            Download Android APK
-          </a>
-        </div>
-      </section>
-
-      <section id="downloads" class="section container">
-        <div class="section-head">
-          <h2>Downloads</h2>
-          <p>Latest Windows installer, portable executable, and Android APK on GitHub Releases.</p>
-        </div>
-        <div class="grid-3">
-          <article class="card">
-            <div class="card-top">
-              <span class="tag">Windows 10/11</span>
-              <span class="meta">Portable / NSIS</span>
-            </div>
-            <h3>Tether Desktop Host</h3>
-            <p>
-              Native Rust + WebView2 tray app. Auto-creates virtual Xbox 360 / DS4 pads via
-              ViGEmBus, splits a second USB keyboard, and streams via NVENC or x264.
-            </p>
-            <a class="btn btn-primary btn-full" href="https://github.com/FTS18/Tether/releases/latest">
-              Download for Windows (.exe)
-            </a>
-          </article>
-
-          <article class="card">
-            <div class="card-top">
-              <span class="tag">Android 7+</span>
-              <span class="meta">APK</span>
-            </div>
-            <h3>Tether Android APK</h3>
-            <p>
-              Notch-aware fullscreen landscape gamepad with Wi-Fi auto-discovery (UDP),
-              <code>tether://pair</code> QR pairing, haptic rumble, LOQ Trackpad, and DS4 gyro.
-            </p>
-            <a class="btn btn-surface btn-full" href="https://github.com/FTS18/Tether/releases/latest">
-              Download APK
-            </a>
-          </article>
-
-          <article class="card">
-            <div class="card-top">
-              <span class="tag">iOS / Browser</span>
-              <span class="meta">Served by PC</span>
-            </div>
-            <h3>Local LAN Web Pad</h3>
-            <p>
-              No app needed on iPhone or a guest laptop — just scan the local
-              <code>https://&lt;pc-ip&gt;:8765/play</code> QR shown inside <code>Tether.exe</code>.
-            </p>
-            <a class="btn btn-surface btn-full" href="#how-it-works">
-              How to Connect
-            </a>
-          </article>
-        </div>
-      </section>
-
-      <section id="how-it-works" class="section container">
-        <div class="section-head">
-          <h2>How to play in 30 seconds</h2>
-          <p>For the lowest latency (1–3 ms), connect your laptop to your phone's hotspot or 5 GHz Wi-Fi.</p>
-        </div>
-        <div class="grid-3">
-          <article class="card card-subtle">
-            <span class="step">01 · Install Host</span>
-            <h3>Launch Tether.exe</h3>
-            <p>
-              Run <code>Tether.exe</code> on Windows (with ViGEmBus installed). It generates a
-              local multi-IP TLS cert and shows a pairing QR immediately.
-            </p>
-          </article>
-          <article class="card card-subtle">
-            <span class="step">02 · Pair on Wi-Fi</span>
-            <h3>Open APK or Scan QR</h3>
-            <p>
-              Open the Android APK and tap <strong>Find Host PCs on Wi-Fi</strong>, or scan the
-              <strong>APK Link</strong> / <strong>LAN URL</strong> QR code on your PC screen.
-            </p>
-          </article>
-          <article class="card card-subtle">
-            <span class="step">03 · Play</span>
-            <h3>Auto-Matched Controls</h3>
-            <p>
-              Focus any game — Tether automatically selects the matching Xbox 360 or DS4 layout
-              and labels directly on your phone.
-            </p>
-          </article>
-        </div>
-      </section>
-
-      <section id="privacy" class="section container">
-        <div class="card card-wide">
-          <div>
-            <p class="eyebrow">Privacy Promise</p>
-            <h2>Your screen never leaves your network.</h2>
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-content">
+            <p class="eyebrow">Open-Source · Pure LAN · Rust + Tauri v2</p>
+            <h1>Play PC games from any phone. Zero cloud lag.</h1>
             <p class="hero-copy">
-              No logins. No analytics. No cloud relay server. Screen frames, audio, inputs, and
-              local TLS keys stay strictly on your own PC and Wi-Fi network.
+              Turn phones on your Wi-Fi or hotspot into real Xbox 360 or DualShock 4 controllers
+              with hardware-accelerated streaming, WASAPI audio, auto-matched game labels, and a
+              built-in Keyboard Splitter.
             </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="https://github.com/FTS18/Tether/releases/latest">
+                Download Windows (.exe)
+              </a>
+              <a class="btn btn-surface" href="https://github.com/FTS18/Tether/releases/latest">
+                Download Android APK
+              </a>
+            </div>
+            <dl class="hero-specs" aria-label="Key specs">
+              <div class="spec-item">
+                <dt>Latency</dt>
+                <dd>1–3 ms LAN</dd>
+              </div>
+              <div class="spec-item">
+                <dt>Host Size</dt>
+                <dd>13.5 MB Rust</dd>
+              </div>
+              <div class="spec-item">
+                <dt>Drivers</dt>
+                <dd>X360 &amp; DS4</dd>
+              </div>
+            </dl>
           </div>
-          <a class="btn btn-surface" href="./privacy.html">Read Privacy Policy</a>
+
+          <figure class="hero-media">
+            <img
+              src="./hero-controller.jpg"
+              alt="Matte black wireless game controller resting on a dark textured surface"
+              loading="eager"
+              decoding="async"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section id="downloads" class="section">
+        <div class="container">
+          <div class="section-head">
+            <p class="eyebrow">Releases</p>
+            <h2>Downloads</h2>
+            <p>Latest Windows installer, portable executable, and Android APK on GitHub Releases.</p>
+          </div>
+          <div class="grid-3">
+            <article class="card">
+              <div class="card-top">
+                <span class="tag">Windows 10/11</span>
+                <span class="meta">Portable / NSIS</span>
+              </div>
+              <h3>Tether Desktop Host</h3>
+              <p>
+                Native Rust + WebView2 tray app. Auto-creates virtual Xbox 360 / DS4 pads via
+                ViGEmBus, splits a second USB keyboard, and streams via NVENC or x264.
+              </p>
+              <a class="btn btn-primary btn-full" href="https://github.com/FTS18/Tether/releases/latest">
+                Download for Windows (.exe)
+              </a>
+            </article>
+
+            <article class="card">
+              <div class="card-top">
+                <span class="tag">Android 7+</span>
+                <span class="meta">APK</span>
+              </div>
+              <h3>Tether Android APK</h3>
+              <p>
+                Notch-aware fullscreen landscape gamepad with Wi-Fi auto-discovery (UDP),
+                <code>tether://pair</code> QR pairing, haptic rumble, LOQ Trackpad, and DS4 gyro.
+              </p>
+              <a class="btn btn-surface btn-full" href="https://github.com/FTS18/Tether/releases/latest">
+                Download APK
+              </a>
+            </article>
+
+            <article class="card">
+              <div class="card-top">
+                <span class="tag">iOS / Browser</span>
+                <span class="meta">Served by PC</span>
+              </div>
+              <h3>Local LAN Web Pad</h3>
+              <p>
+                No app needed on iPhone or a guest laptop — scan the local
+                <code class="code-nowrap">https://&lt;pc-ip&gt;:8765/play</code> QR shown inside
+                <code>Tether.exe</code>.
+              </p>
+              <a class="btn btn-surface btn-full" href="#how-it-works">
+                How to Connect
+              </a>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="how-it-works" class="section">
+        <div class="container">
+          <div class="section-head">
+            <p class="eyebrow">Quick Start</p>
+            <h2>Play in 30 seconds</h2>
+            <p>For the lowest latency (1–3 ms), connect your laptop to your phone's hotspot or 5 GHz Wi-Fi.</p>
+          </div>
+          <div class="grid-3">
+            <article class="card card-subtle">
+              <div class="card-top">
+                <span class="step">01 · Install</span>
+              </div>
+              <h3>Launch Tether.exe</h3>
+              <p>
+                Run <code>Tether.exe</code> on Windows (with ViGEmBus installed). It generates a
+                local multi-IP TLS cert and shows a pairing QR immediately.
+              </p>
+            </article>
+
+            <article class="card card-subtle">
+              <div class="card-top">
+                <span class="step">02 · Pair</span>
+              </div>
+              <h3>Open APK or Scan QR</h3>
+              <p>
+                Open the Android APK and tap <strong>Find Host PCs on Wi-Fi</strong>, or scan the
+                <strong>APK Link</strong> / <strong>LAN URL</strong> QR code on your PC screen.
+              </p>
+            </article>
+
+            <article class="card card-subtle">
+              <div class="card-top">
+                <span class="step">03 · Play</span>
+              </div>
+              <h3>Auto-Matched Controls</h3>
+              <p>
+                Focus any game — Tether automatically selects the matching Xbox 360 or DS4 layout
+                and labels directly on your phone.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacy" class="section">
+        <div class="container">
+          <div class="card card-wide">
+            <div class="card-wide-copy">
+              <p class="eyebrow">Privacy Promise</p>
+              <h2>Your screen never leaves your network.</h2>
+              <p class="hero-copy">
+                No logins. No analytics. No cloud relay server. Screen frames, audio, inputs, and
+                local TLS keys stay strictly on your own PC and Wi-Fi network.
+              </p>
+            </div>
+            <a class="btn btn-surface" href="./privacy.html">Read Privacy Policy</a>
+          </div>
         </div>
       </section>
     </main>
 
-    <footer class="site-footer container">
-      <span>Tether · MIT Open-Source</span>
-      <div class="footer-links">
-        <a href="./privacy.html">Privacy</a>
-        <a href="https://github.com/FTS18/Tether">Source Code</a>
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <span>Tether · MIT Open-Source</span>
+        <div class="footer-links">
+          <a href="./privacy.html">Privacy</a>
+          <a href="https://github.com/FTS18/Tether">Source Code</a>
+        </div>
       </div>
     </footer>
     <script src="./app.js" defer></script>
