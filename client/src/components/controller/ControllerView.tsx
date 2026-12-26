@@ -112,39 +112,56 @@ export function ControllerView({ onOpenHost, onPairedHost }: ControllerViewProps
   }
 
   if (!session.profile) {
+    const unreachable =
+      session.connection.kind === "error" ||
+      (session.connection.kind === "reconnecting" && session.connection.attempt >= 2);
+    const title =
+      session.connection.kind === "error"
+        ? "Could not attach controller"
+        : unreachable
+          ? `Cannot reach ${session.targetHost || "Tether Host"}`
+          : "Connecting to Tether host";
+    const description =
+      session.connection.kind === "error"
+        ? session.connection.message
+        : unreachable
+          ? "Check Tether Host is open on your PC, both devices share Wi-Fi/hotspot, and firewall setup is allowed."
+          : `Waiting for slot assignment from ${session.targetHost || "host"}...`;
+
     return (
       <main className="flex h-full items-center justify-center p-6">
         <EmptyState
           icon={<Smartphone className="h-7 w-7" strokeWidth={1.5} />}
-          title={
-            session.connection.kind === "error"
-              ? "Could not attach controller"
-              : "Connecting to Tether host"
-          }
-          description={
-            session.connection.kind === "error"
-              ? session.connection.message
-              : "Waiting for slot assignment and active game profile."
-          }
+          title={title}
+          description={description}
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {session.connection.kind === "error" ? (
+              {unreachable ? (
                 <Button
                   variant="primary"
                   size="sm"
-                  onClick={() => window.location.reload()}
+                  onClick={() => setHostSwitchOpen(true)}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  Retry
+                  Switch Host PC
                 </Button>
               ) : null}
               <Button
-                variant="surface"
+                variant={unreachable ? "surface" : "primary"}
                 size="sm"
-                onClick={() => setHostSwitchOpen(true)}
+                onClick={session.retryConnection}
               >
-                Switch Host PC
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                Retry
               </Button>
+              {!unreachable ? (
+                <Button
+                  variant="surface"
+                  size="sm"
+                  onClick={() => setHostSwitchOpen(true)}
+                >
+                  Switch Host PC
+                </Button>
+              ) : null}
             </div>
           }
         />

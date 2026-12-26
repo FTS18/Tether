@@ -37,15 +37,19 @@ export function HostPairingContent({
   const canUseCamera =
     typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
 
-  const runDiscovery = useCallback(async (quietWhenEmpty = false) => {
+  const runDiscovery = useCallback(async (quietWhenEmpty = false, retryOnce = false) => {
     setDiscovering(true);
     setError(null);
     setStatusNote(null);
     try {
-      const list = await discoverLanHosts(1400);
+      let list = await discoverLanHosts(1400);
+      if (list.length === 0 && retryOnce) {
+        await new Promise((resolve) => window.setTimeout(resolve, 500));
+        list = await discoverLanHosts(1400);
+      }
       setDiscovered(list);
       if (list.length === 0 && !quietWhenEmpty) {
-        setStatusNote("No Tether PC answered yet. Check Private Wi-Fi and Allow LAN Port in Tether.exe.");
+        setStatusNote("No Tether PC answered yet. Open Tether Host on your PC and approve its Wi-Fi prompt.");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not scan Wi-Fi.");
@@ -56,7 +60,7 @@ export function HostPairingContent({
 
   useEffect(() => {
     if (!autoDiscover) return;
-    void runDiscovery(true);
+    void runDiscovery(true, true);
   }, [autoDiscover, runDiscovery]);
 
   const handleConnect = (target: string) => {
@@ -123,8 +127,8 @@ export function HostPairingContent({
         ) : (
           <div className="rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-3 text-(length:--text-xs) text-(--text-muted)">
             {discovering
-              ? "Listening on UDP 45876 for Tether.exe..."
-              : statusNote ?? "Open Tether.exe on your PC and tap Find PCs."}
+              ? "Searching your Wi-Fi for Tether Host..."
+              : statusNote ?? "Open Tether Host on your PC and tap Find PCs."}
           </div>
         )}
 

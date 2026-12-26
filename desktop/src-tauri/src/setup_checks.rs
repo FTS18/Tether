@@ -1,7 +1,13 @@
+use std::ffi::OsStr;
+use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 
 use serde::Serialize;
+use windows::core::PCWSTR;
+use windows::Win32::UI::WindowsAndMessaging::{
+    MessageBoxW, IDYES, MB_ICONERROR, MB_ICONQUESTION, MB_OK, MB_YESNO,
+};
 
 use crate::config::Settings;
 use crate::server::state::AppState;
@@ -73,9 +79,13 @@ pub fn run_system_checks(state: &AppState) -> SystemChecksReport {
         },
         SystemCheckItem {
             id: "firewall".into(),
-            label: format!("Firewall (TCP {}, {})", state.settings.port, state.settings.http_port),
+            label: format!("Local Wi-Fi Firewall (TCP {}, {})", state.settings.port, state.settings.http_port),
             status: if fw_ok { "ok" } else { "warn" }.into(),
-            detail: format!("Network profile: {net_profile}"),
+            detail: if fw_ok {
+                format!("Allowed on local subnet ({net_profile} Wi-Fi works).")
+            } else {
+                format!("One-click allow needed ({net_profile} Wi-Fi — no Settings trip).")
+            },
             action: if fw_ok { None } else { Some("allow_firewall".into()) },
         },
         SystemCheckItem {
@@ -103,14 +113,15 @@ pub fn run_system_checks(state: &AppState) -> SystemChecksReport {
     }
 }
 
-fn check_firewall_and_profile(https_port: u16, http_port: u16) -> (bool, String) {
+pub fn check_firewall_and_profile(https_port: u16, http_port: u16) -> (bool, String) {
     let cmd = format!(
-        "$r1 = Get-NetFirewallRule -DisplayName 'Tether LAN Port {https_port}' -ErrorAction SilentlyContinue; \
-         $r2 = Get-NetFirewallRule -DisplayName 'Tether LAN HTTP Port {http_port}' -ErrorAction SilentlyContinue; \
+        "$r1 = Get-NetFirewallRule -DisplayName 'Tether LAN HTTPS {https_port}' -ErrorAction SilentlyContinue; \
+         $r2 = Get-NetFirewallRule -DisplayName 'Tether LAN HTTP {http_port}' -ErrorAction SilentlyContinue; \
+         $r3 = Get-NetFirewallRule -DisplayName 'Tether LAN Discovery 45876' -ErrorAction SilentlyContinue; \
          $p = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object {{ $_.IPv4Connectivity -ne 'Disconnected' }} | Select-Object -First 1 -ExpandProperty NetworkCategory); \
          if (-not $p) {{ $p = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty NetworkCategory) }}; \
          if (-not $p) {{ $p = 'Not detected' }}; \
-         Write-Output (\"$([bool]($r1 -and $r2))|$p\")"
+         Write-Output (\"$([bool]($r1 -and $r2 -and $r3))|$p\")"
     );
     let out = Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", &cmd])
@@ -125,23 +136,87 @@ fn check_firewall_and_profile(https_port: u16, http_port: u16) -> (bool, String)
     (false, "Unknown".into())
 }
 
+/// Scopes inbound rules strictly to LocalSubnet on Private and Public profiles so home
+/// Wi-Fi and mobile hotspots work immediately without manually changing Windows settings.
 pub fn trigger_firewall_prompt(https_port: u16, http_port: u16) {
     let ps = format!(
         "Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -Command \"\
-         if (-not (Get-NetFirewallRule -DisplayName ''Tether LAN Port {https_port}'' -ErrorAction SilentlyContinue)) {{ \
-           New-NetFirewallRule -DisplayName ''Tether LAN Port {https_port}'' -Direction Inbound -Protocol TCP -LocalPort {https_port} -Profile Private -Action Allow \
+         if (-not (Get-NetFirewallRule -DisplayName ''Tether LAN HTTPS {https_port}'' -ErrorAction SilentlyContinue)) {{ \
+           New-NetFirewallRule -DisplayName ''Tether LAN HTTPS {https_port}'' -Direction Inbound -Protocol TCP -LocalPort {https_port} -RemoteAddress LocalSubnet -Profile Any -Action Allow \
          }}; \
-         if (-not (Get-NetFirewallRule -DisplayName ''Tether LAN HTTP Port {http_port}'' -ErrorAction SilentlyContinue)) {{ \
-           New-NetFirewallRule -DisplayName ''Tether LAN HTTP Port {http_port}'' -Direction Inbound -Protocol TCP -LocalPort {http_port} -Profile Private -Action Allow \
+         if (-not (Get-NetFirewallRule -DisplayName ''Tether LAN HTTP {http_port}'' -ErrorAction SilentlyContinue)) {{ \
+           New-NetFirewallRule -DisplayName ''Tether LAN HTTP {http_port}'' -Direction Inbound -Protocol TCP -LocalPort {http_port} -RemoteAddress LocalSubnet -Profile Any -Action Allow \
          }}; \
-         if (-not (Get-NetFirewallRule -DisplayName ''Tether LAN Discovery UDP 45876'' -ErrorAction SilentlyContinue)) {{ \
-           New-NetFirewallRule -DisplayName ''Tether LAN Discovery UDP 45876'' -Direction Inbound -Protocol UDP -LocalPort 45876 -Profile Private -Action Allow \
+         if (-not (Get-NetFirewallRule -DisplayName ''Tether LAN Discovery 45876'' -ErrorAction SilentlyContinue)) {{ \
+           New-NetFirewallRule -DisplayName ''Tether LAN Discovery 45876'' -Direction Inbound -Protocol UDP -LocalPort 45876 -RemoteAddress LocalSubnet -Profile Any -Action Allow \
          }}\"'"
     );
     let _ = Command::new("powershell.exe")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
         .creation_flags(CREATE_NO_WINDOW)
         .spawn();
+}
+
+fn to_wide_null(s: &str) -> Vec<u16> {
+    OsStr::new(s).encode_wide().chain(Some(0)).collect()
+}
+
+pub fn show_error_dialog(title: &str, message: &str) {
+    let t = to_wide_null(title);
+    let m = to_wide_null(message);
+    unsafe {
+        MessageBoxW(None, PCWSTR(m.as_ptr()), PCWSTR(t.as_ptr()), MB_OK | MB_ICONERROR);
+    }
+}
+
+/// Runs once per install (marker file in data_dir) to offer a single consolidated setup
+/// prompt so users do not need to visit Windows Settings or click multiple setup buttons.
+pub fn maybe_prompt_first_run_setup(
+    data_dir: std::path::PathBuf,
+    https_port: u16,
+    http_port: u16,
+    vigem_available: bool,
+) {
+    let marker = data_dir.join(".first_run_setup_v1");
+    if marker.is_file() {
+        return;
+    }
+    let (fw_ok, _) = check_firewall_and_profile(https_port, http_port);
+    let _ = std::fs::create_dir_all(&data_dir);
+    let _ = std::fs::write(&marker, b"1");
+    if fw_ok && vigem_available {
+        return;
+    }
+
+    let mut lines: Vec<&str> = Vec::new();
+    if !fw_ok {
+        lines.push("• Allow local Wi-Fi access (TCP 8765/8767, UDP 45876 — LocalSubnet only, works on Private & Public Wi-Fi/hotspots)");
+    }
+    if !vigem_available {
+        lines.push("• Open ViGEmBus driver setup (needed for virtual Xbox 360 / DS4 pads)");
+    }
+    let body = format!(
+        "Tether needs quick one-time setup so phones can connect with zero extra steps:\n\n{}\n\nRun setup now?",
+        lines.join("\n")
+    );
+    let title = to_wide_null("Tether — First-Time Setup");
+    let text = to_wide_null(&body);
+    let choice = unsafe {
+        MessageBoxW(
+            None,
+            PCWSTR(text.as_ptr()),
+            PCWSTR(title.as_ptr()),
+            MB_YESNO | MB_ICONQUESTION,
+        )
+    };
+    if choice == IDYES {
+        if !fw_ok {
+            trigger_firewall_prompt(https_port, http_port);
+        }
+        if !vigem_available {
+            let _ = launch_vigembus_installer();
+        }
+    }
 }
 
 pub fn launch_vigembus_installer() -> Result<String, String> {

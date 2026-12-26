@@ -22,7 +22,6 @@ use rust_embed::RustEmbed;
 use tower_http::cors::CorsLayer;
 use tracing::{error, info};
 
-use crate::config::discover_lan_ipv4;
 use crate::server::state::AppState;
 use crate::tls::ensure_tls_certs;
 
@@ -202,13 +201,22 @@ impl ServerHandles {
     }
 }
 
+fn probe_port_available(addr: SocketAddr, label: &str) -> Result<(), String> {
+    match std::net::TcpListener::bind(addr) {
+        Ok(listener) => {
+            drop(listener);
+            Ok(())
+        }
+        Err(err) => Err(format!(
+            "{label} ({addr}) is already in use ({err}). Close any older Tether.exe / tether-host.exe from the system tray and relaunch."
+        )),
+    }
+}
+
 /// Starts LAN HTTPS (for browsers/iOS PWA), loopback HTTP (for the embedded Tauri UI),
 /// and a LAN HTTP listener without admin/driver routes so the Android APK needs no Root CA.
 pub async fn start_servers(state: Arc<AppState>) -> Result<ServerHandles, String> {
-    let ips = discover_lan_ipv4();
-    if let Ok(mut guard) = state.lan_ips.write() {
-        *guard = ips.clone();
-    }
+    let ips = state.current_lan_ips();
     let tls_files = ensure_tls_certs(&state.settings.certs_dir, &ips)?;
     // ring avoids aws-lc-sys C toolchain dependency on Windows.
     #[allow(deprecated)]
@@ -216,10 +224,6 @@ pub async fn start_servers(state: Arc<AppState>) -> Result<ServerHandles, String
     let tls_config = RustlsConfig::from_pem_file(&tls_files.cert_path, &tls_files.key_path)
         .await
         .map_err(|e| format!("Failed loading TLS config: {e}"))?;
-
-    let app_https = build_router(Arc::clone(&state), true);
-    let app_ui = build_router(Arc::clone(&state), true);
-    let app_http = build_router(Arc::clone(&state), false);
 
     let https_addr: SocketAddr = format!("{}:{}", state.settings.host, state.settings.port)
         .parse()
@@ -230,6 +234,14 @@ pub async fn start_servers(state: Arc<AppState>) -> Result<ServerHandles, String
     let http_addr: SocketAddr = format!("{}:{}", state.settings.host, state.settings.http_port)
         .parse()
         .map_err(|e| format!("Invalid LAN HTTP bind addr: {e}"))?;
+
+    probe_port_available(https_addr, "LAN HTTPS port")?;
+    probe_port_available(ui_addr, "Local UI port")?;
+    probe_port_available(http_addr, "LAN HTTP port")?;
+
+    let app_https = build_router(Arc::clone(&state), true);
+    let app_ui = build_router(Arc::clone(&state), true);
+    let app_http = build_router(Arc::clone(&state), false);
 
     let https_handle = Handle::new();
     let ui_handle = Handle::new();

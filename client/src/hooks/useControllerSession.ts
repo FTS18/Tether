@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { buildWsUrl, requestJson } from "@/lib/apiClient";
+import { buildWsUrl, getApiBaseUrl, requestJson } from "@/lib/apiClient";
 import { triggerRumble } from "@/lib/haptics";
 import { controllerServerMessageSchema, profilesListResponseSchema } from "@/lib/schemas";
 import { getClientLabel, getOrCreateClientId, readStorage, writeStorage } from "@/lib/storage";
@@ -37,6 +37,9 @@ export function useControllerSession(rumbleEnabled: boolean) {
   const [followAuto, setFollowAuto] = useState<boolean>(true);
   const [updateAvailable, setUpdateAvailable] = useState<boolean>(false);
   const [pinRequired, setPinRequired] = useState<boolean>(false);
+  const [reconnectNonce, setReconnectNonce] = useState<number>(0);
+  const targetHost =
+    typeof window !== "undefined" ? getApiBaseUrl() || window.location.host : "";
 
   useEffect(() => {
     rumbleEnabledRef.current = rumbleEnabled;
@@ -178,7 +181,11 @@ export function useControllerSession(rumbleEnabled: boolean) {
       wsRef.current?.close();
       wsRef.current = null;
     };
-  }, [sendJoin]);
+  }, [sendJoin, reconnectNonce]);
+
+  const retryConnection = useCallback(() => {
+    setReconnectNonce((prev) => prev + 1);
+  }, []);
 
   const submitPin = useCallback(
     (pin: string) => {
@@ -226,6 +233,8 @@ export function useControllerSession(rumbleEnabled: boolean) {
     updateAvailable,
     pinRequired,
     pinValue: pinRef.current,
+    targetHost,
+    retryConnection,
     submitPin,
     sendInput,
     updatePreferences,

@@ -50,6 +50,7 @@ pub fn run() {
             })
             .map_err(|e| {
                 error!("Tether server boot failed: {e}");
+                setup_checks::show_error_dialog("Tether — Port Already In Use", &e);
                 std::io::Error::other(e)
             })?;
             let handles_arc = Arc::new(handles);
@@ -61,6 +62,19 @@ pub fn run() {
             }
 
             tray::setup_tray(app.handle(), Arc::clone(&state_setup), handles_arc)?;
+            let data_dir = state_setup.settings.data_dir.clone();
+            let https_port = state_setup.settings.port;
+            let http_port = state_setup.settings.http_port;
+            let vigem_ok = state_setup.driver_factory.status().available;
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1200));
+                setup_checks::maybe_prompt_first_run_setup(
+                    data_dir,
+                    https_port,
+                    http_port,
+                    vigem_ok,
+                );
+            });
             info!(
                 "Tether native host running (phone URL: {})",
                 state_setup.pair_url()

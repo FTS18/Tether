@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -106,10 +106,12 @@ struct SessionState {
     active_lookups: HashSet<String>,
 }
 
+const LAN_IP_TTL: Duration = Duration::from_secs(3);
+
 pub struct AppState {
     pub settings: Settings,
     pub build_id: String,
-    pub lan_ips: RwLock<Vec<String>>,
+    lan_ips: RwLock<(Instant, Vec<String>)>,
     pub driver_factory: Arc<GamepadDriverFactory>,
     pub profile_store: Arc<ProfileStore>,
     pub lookup_cache: Arc<AutoLookupCache>,
@@ -168,7 +170,7 @@ impl AppState {
 
         Arc::new(Self {
             build_id,
-            lan_ips: RwLock::new(lan_ips),
+            lan_ips: RwLock::new((Instant::now(), lan_ips)),
             http_client,
             room_code,
             session: RwLock::new(SessionState {
@@ -207,11 +209,40 @@ impl AppState {
         self.build_id.clone()
     }
 
-    pub fn primary_lan_ip(&self) -> String {
-        self.lan_ips
+    pub fn current_lan_ips(&self) -> Vec<String> {
+        if let Ok(guard) = self.lan_ips.read() {
+            if guard.0.elapsed() < LAN_IP_TTL && !guard.1.is_empty() {
+                return guard.1.clone();
+            }
+        }
+        let fresh = discover_lan_ipv4();
+        if let Ok(mut guard) = self.lan_ips.write() {
+            *guard = (Instant::now(), fresh.clone());
+        }
+        fresh
+    }
+
+    pub fn refresh_lan_ips_if_changed(&self) -> bool {
+        let prev = self
+            .lan_ips
             .read()
-            .ok()
-            .and_then(|v| v.first().cloned())
+            .map(|g| g.1.clone())
+            .unwrap_or_default();
+        let fresh = discover_lan_ipv4();
+        if let Ok(mut guard) = self.lan_ips.write() {
+            *guard = (Instant::now(), fresh.clone());
+        }
+        if prev != fresh {
+            info!("LAN IP changed: {:?} -> {:?}", prev, fresh);
+            return true;
+        }
+        false
+    }
+
+    pub fn primary_lan_ip(&self) -> String {
+        self.current_lan_ips()
+            .into_iter()
+            .next()
             .unwrap_or_else(|| "127.0.0.1".to_string())
     }
 
@@ -340,7 +371,7 @@ impl AppState {
     }
 
     pub async fn build_host_snapshot(&self) -> Value {
-        let ips = self.lan_ips.read().map(|v| v.clone()).unwrap_or_default();
+        let ips = self.current_lan_ips();
         let pin_enabled = self
             .session
             .read()
@@ -445,8 +476,11 @@ impl AppState {
         tokio::spawn(async move {
             loop {
                 let expired = reaper_self.slot_manager.sweep_expired();
-                if !expired.is_empty() {
-                    info!("Released expired slots: {:?}", expired);
+                let ip_changed = reaper_self.refresh_lan_ips_if_changed();
+                if !expired.is_empty() || ip_changed {
+                    if !expired.is_empty() {
+                        info!("Released expired slots: {:?}", expired);
+                    }
                     reaper_self.notify_state_change(false).await;
                 }
                 tokio::select! {
