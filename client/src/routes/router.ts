@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
+import { isBundledLocalOrigin } from "@/lib/pairing";
 
 export type AppRoute = "host" | "play";
 
 function resolveRoute(pathname: string): AppRoute {
+  if (isBundledLocalOrigin()) {
+    return "play";
+  }
   if (pathname.startsWith("/play")) {
     return "play";
   }

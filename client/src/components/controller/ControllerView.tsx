@@ -126,18 +126,30 @@ export function ControllerView({ onOpenHost }: ControllerViewProps) {
               : "Waiting for slot assignment and active game profile."
           }
           action={
-            session.connection.kind === "error" ? (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {session.connection.kind === "error" ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => window.location.reload()}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Retry
+                </Button>
+              ) : null}
               <Button
-                variant="primary"
+                variant="surface"
                 size="sm"
-                onClick={() => window.location.reload()}
+                onClick={() => setHostSwitchOpen(true)}
               >
-                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
-                Retry
+                Switch Host PC
               </Button>
-            ) : undefined
+            </div>
           }
         />
+        {hostSwitchOpen ? (
+          <HostSwitcherModal onClose={() => setHostSwitchOpen(false)} />
+        ) : null}
       </main>
     );
   }

@@ -13,12 +13,26 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private String pendingPairUrl;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(TetherDiscoveryPlugin.class);
         super.onCreate(savedInstanceState);
         applyCutoutFullscreen();
         handlePairIntent(getIntent());
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        flushPendingPairUrl();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        flushPendingPairUrl();
     }
 
     @Override
@@ -83,8 +97,19 @@ public class MainActivity extends BridgeActivity {
             }
         }
         String targetUrl = safeScheme + "://" + safeHost + ":" + parsedPort + "/play";
-        if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(targetUrl));
+        pendingPairUrl = targetUrl;
+        flushPendingPairUrl();
+    }
+
+    private void flushPendingPairUrl() {
+        if (pendingPairUrl == null) {
+            return;
         }
+        if (getBridge() == null || getBridge().getWebView() == null) {
+            return;
+        }
+        String url = pendingPairUrl;
+        pendingPairUrl = null;
+        getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(url));
     }
 }
