@@ -37,7 +37,9 @@ pub fn setup_tray(
         .on_menu_event(move |app_handle, event| match event.id().as_ref() {
             "open" => show_main_window(app_handle),
             "copy" => copy_to_clipboard(&state_menu.pair_url()),
-            "firewall" => trigger_firewall_prompt(state_menu.settings.port),
+            "firewall" => {
+                trigger_firewall_prompt(state_menu.settings.port, state_menu.settings.http_port);
+            }
             "quit" => {
                 let st = Arc::clone(&state_menu);
                 let hd = Arc::clone(&handles_menu);

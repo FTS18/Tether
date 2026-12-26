@@ -52,11 +52,15 @@ public class TetherDiscoveryPlugin extends Plugin {
                         }
                         String host = json.optString("host", recv.getAddress().getHostAddress());
                         int port = json.optInt("port", 8765);
+                        int httpPort = json.optInt("httpPort", 0);
                         String key = host + ":" + port;
                         JSObject item = new JSObject();
                         item.put("name", json.optString("name", "Tether PC"));
                         item.put("host", host);
                         item.put("port", port);
+                        if (httpPort > 0 && httpPort <= 65535) {
+                            item.put("httpPort", httpPort);
+                        }
                         item.put("scheme", json.optString("scheme", "https"));
                         item.put("version", json.optString("version", ""));
                         item.put("pinRequired", json.optBoolean("pinRequired", false));

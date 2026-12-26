@@ -3,9 +3,10 @@ import { HostPairingContent } from "@/components/controller/HostPairingContent";
 
 interface HostSwitcherModalProps {
   onClose: () => void;
+  onPaired?: (apiBase: string) => void;
 }
 
-export function HostSwitcherModal({ onClose }: HostSwitcherModalProps) {
+export function HostSwitcherModal({ onClose, onPaired }: HostSwitcherModalProps) {
   return (
     <div
       role="dialog"
@@ -33,7 +34,16 @@ export function HostSwitcherModal({ onClose }: HostSwitcherModalProps) {
           </button>
         </div>
 
-        <HostPairingContent />
+        <HostPairingContent
+          onPaired={
+            onPaired
+              ? (apiBase) => {
+                  onClose();
+                  onPaired(apiBase);
+                }
+              : undefined
+          }
+        />
       </div>
     </div>
   );

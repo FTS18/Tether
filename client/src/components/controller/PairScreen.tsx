@@ -1,6 +1,10 @@
 import { HostPairingContent } from "@/components/controller/HostPairingContent";
 
-export function PairScreen() {
+interface PairScreenProps {
+  onPaired: (apiBase: string) => void;
+}
+
+export function PairScreen({ onPaired }: PairScreenProps) {
   return (
     <main className="safe-area-pad flex min-h-dvh flex-col justify-center bg-(--bg-canvas) p-4">
       <div className="mx-auto w-full max-w-3xl space-y-4 rounded-[2px] border border-(--border-strong) bg-(--bg-surface) p-4 sm:p-5">
@@ -17,7 +21,7 @@ export function PairScreen() {
                 Pair Tether Host
               </h1>
               <p className="mt-0.5 text-[11px] text-(--text-muted)">
-                Same Wi-Fi or mobile hotspot · Pure LAN
+                Same Wi-Fi or mobile hotspot · No Root CA needed
               </p>
             </div>
           </div>
@@ -26,7 +30,7 @@ export function PairScreen() {
           </span>
         </header>
 
-        <HostPairingContent autoDiscover />
+        <HostPairingContent autoDiscover onPaired={onPaired} />
       </div>
     </main>
   );

@@ -24,6 +24,11 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/system/install-ffmpeg", post(install_ffmpeg))
 }
 
+/// Read-only system routes safe to expose on the unencrypted LAN HTTP port.
+pub fn lan_router() -> Router<Arc<AppState>> {
+    Router::new().route("/api/discovery/hosts", get(get_discovery_host))
+}
+
 async fn get_discovery_host(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let beacon = build_beacon(&state);
     Json(json!({ "hosts": [beacon] }))
@@ -47,7 +52,7 @@ async fn get_update_check(State(state): State<Arc<AppState>>) -> impl IntoRespon
 }
 
 async fn allow_firewall(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    trigger_firewall_prompt(state.settings.port);
+    trigger_firewall_prompt(state.settings.port, state.settings.http_port);
     Json(json!({ "ok": true, "message": "Requested Windows Firewall elevation prompt." }))
 }
 

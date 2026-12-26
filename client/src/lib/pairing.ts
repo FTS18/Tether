@@ -1,6 +1,8 @@
+import { setApiBaseUrl } from "@/lib/apiClient";
 import { readStorage, writeStorage } from "@/lib/storage";
 
-const DEFAULT_PORT = 8765;
+export const DEFAULT_HTTPS_PORT = 8765;
+export const DEFAULT_HTTP_PORT = 8767;
 const LAST_HOST_KEY = "tether.last_host_url";
 const HOST_PATTERN = /^[a-zA-Z0-9.-]+$/;
 
@@ -8,6 +10,7 @@ export interface DiscoveredHost {
   name: string;
   host: string;
   port: number;
+  httpPort?: number;
   scheme: string;
   version?: string;
   pinRequired?: boolean;
@@ -38,11 +41,23 @@ export function isBundledLocalOrigin(): boolean {
   return host === "localhost" || host === "127.0.0.1";
 }
 
-export function buildPlayUrl(host: string, port = DEFAULT_PORT, scheme: "http" | "https" = "https"): string {
+export function buildPlayUrl(host: string, port = DEFAULT_HTTPS_PORT, scheme: "http" | "https" = "https"): string {
   return `${scheme}://${host}:${port}/play`;
 }
 
-export function parseHostTarget(raw: string): string | null {
+export function buildApiBase(host: string, port = DEFAULT_HTTP_PORT, scheme: "http" | "https" = "http"): string {
+  return `${scheme}://${host}:${port}`;
+}
+
+export function resolveDiscoveredBase(item: DiscoveredHost, preferHttp: boolean): string {
+  if (preferHttp && item.httpPort && item.httpPort >= 1 && item.httpPort <= 65535) {
+    return buildApiBase(item.host, item.httpPort, "http");
+  }
+  const scheme = item.scheme === "http" ? "http" : "https";
+  return buildApiBase(item.host, item.port, scheme);
+}
+
+export function parseHostTarget(raw: string, preferHttp = false): string | null {
   const input = raw.trim();
   if (!input) return null;
 
@@ -53,7 +68,8 @@ export function parseHostTarget(raw: string): string | null {
       if (!host || !HOST_PATTERN.test(host)) return null;
       const scheme = parsed.searchParams.get("scheme")?.toLowerCase() === "http" ? "http" : "https";
       const portRaw = parsed.searchParams.get("port")?.trim();
-      const port = portRaw ? parseValidPort(portRaw) : DEFAULT_PORT;
+      const defaultPort = scheme === "http" ? DEFAULT_HTTP_PORT : DEFAULT_HTTPS_PORT;
+      const port = portRaw ? parseValidPort(portRaw) : defaultPort;
       if (port === null) return null;
       return buildPlayUrl(host, port, scheme);
     } catch {
@@ -74,7 +90,6 @@ export function parseHostTarget(raw: string): string | null {
     }
   }
 
-  // Reject any non-http scheme (e.g., ftp://, javascript:).
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(input) || /^javascript:/i.test(input)) {
     return null;
   }
@@ -84,9 +99,21 @@ export function parseHostTarget(raw: string): string | null {
   const host = hostPart?.trim() ?? "";
   if (!host || !HOST_PATTERN.test(host)) return null;
   if (candidate.split(":").length > 2) return null;
-  const port = portPart ? parseValidPort(portPart.trim()) : DEFAULT_PORT;
+  const scheme: "http" | "https" = preferHttp ? "http" : "https";
+  const defaultPort = preferHttp ? DEFAULT_HTTP_PORT : DEFAULT_HTTPS_PORT;
+  const port = portPart ? parseValidPort(portPart.trim()) : defaultPort;
   if (port === null) return null;
-  return buildPlayUrl(host, port, "https");
+  return buildPlayUrl(host, port, scheme);
+}
+
+export function extractApiBase(targetUrl: string): string | null {
+  try {
+    const parsed = new URL(targetUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
 }
 
 function parseValidPort(raw: string): number | null {
@@ -115,12 +142,19 @@ export function saveLastHost(url: string): void {
   writeStorage(LAST_HOST_KEY, url);
 }
 
-export function getLastHost(): string | null {
+export function getLastHost(preferHttp = false): string | null {
   const saved = readStorage(LAST_HOST_KEY);
-  return saved ? parseHostTarget(saved) : null;
+  return saved ? parseHostTarget(saved, preferHttp) : null;
 }
 
-export function navigateToHost(url: string): void {
-  saveLastHost(url);
-  window.location.href = url;
+export function connectToHost(targetUrl: string, onPaired?: (apiBase: string) => void): void {
+  const apiBase = extractApiBase(targetUrl);
+  if (isBundledLocalOrigin() && apiBase) {
+    saveLastHost(apiBase);
+    setApiBaseUrl(apiBase);
+    onPaired?.(apiBase);
+    return;
+  }
+  saveLastHost(targetUrl);
+  window.location.href = targetUrl;
 }

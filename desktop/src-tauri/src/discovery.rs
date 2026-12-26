@@ -20,6 +20,7 @@ pub struct DiscoveryBeacon {
     pub name: String,
     pub host: String,
     pub port: u16,
+    pub http_port: u16,
     pub scheme: String,
     pub version: String,
     pub pin_required: bool,
@@ -30,13 +31,15 @@ pub struct DiscoveryBeacon {
 pub fn build_beacon(state: &AppState) -> DiscoveryBeacon {
     let host = state.primary_lan_ip();
     let port = state.settings.port;
+    let http_port = state.settings.http_port;
     let host_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Tether PC".to_string());
     DiscoveryBeacon {
         r#type: "tether_host".to_string(),
         name: host_name,
-        deep_link: format!("tether://pair?host={host}&port={port}&scheme=https"),
+        deep_link: format!("tether://pair?host={host}&port={http_port}&scheme=http"),
         host,
         port,
+        http_port,
         scheme: "https".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         pin_required: !state.verify_pin(None),

@@ -35,7 +35,7 @@ pub fn run_system_checks(state: &AppState) -> SystemChecksReport {
         list.sort();
         list
     };
-    let (fw_ok, net_profile) = check_firewall_and_profile(state.settings.port);
+    let (fw_ok, net_profile) = check_firewall_and_profile(state.settings.port, state.settings.http_port);
     let tls_mode = if state.settings.certs_dir.join("tether-rootCA-key.pem").is_file() {
         "rcgen"
     } else {
@@ -73,7 +73,7 @@ pub fn run_system_checks(state: &AppState) -> SystemChecksReport {
         },
         SystemCheckItem {
             id: "firewall".into(),
-            label: format!("Firewall (TCP {})", state.settings.port),
+            label: format!("Firewall (TCP {}, {})", state.settings.port, state.settings.http_port),
             status: if fw_ok { "ok" } else { "warn" }.into(),
             detail: format!("Network profile: {net_profile}"),
             action: if fw_ok { None } else { Some("allow_firewall".into()) },
@@ -103,13 +103,14 @@ pub fn run_system_checks(state: &AppState) -> SystemChecksReport {
     }
 }
 
-fn check_firewall_and_profile(port: u16) -> (bool, String) {
+fn check_firewall_and_profile(https_port: u16, http_port: u16) -> (bool, String) {
     let cmd = format!(
-        "$r = Get-NetFirewallRule -DisplayName 'Tether LAN Port {port}' -ErrorAction SilentlyContinue; \
+        "$r1 = Get-NetFirewallRule -DisplayName 'Tether LAN Port {https_port}' -ErrorAction SilentlyContinue; \
+         $r2 = Get-NetFirewallRule -DisplayName 'Tether LAN HTTP Port {http_port}' -ErrorAction SilentlyContinue; \
          $p = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object {{ $_.IPv4Connectivity -ne 'Disconnected' }} | Select-Object -First 1 -ExpandProperty NetworkCategory); \
          if (-not $p) {{ $p = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty NetworkCategory) }}; \
          if (-not $p) {{ $p = 'Not detected' }}; \
-         Write-Output (\"$([bool]$r)|$p\")"
+         Write-Output (\"$([bool]($r1 -and $r2))|$p\")"
     );
     let out = Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", &cmd])
@@ -124,9 +125,18 @@ fn check_firewall_and_profile(port: u16) -> (bool, String) {
     (false, "Unknown".into())
 }
 
-pub fn trigger_firewall_prompt(port: u16) {
+pub fn trigger_firewall_prompt(https_port: u16, http_port: u16) {
     let ps = format!(
-        "Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -Command \"if (-not (Get-NetFirewallRule -DisplayName ''Tether LAN Port {port}'' -ErrorAction SilentlyContinue)) {{ New-NetFirewallRule -DisplayName ''Tether LAN Port {port}'' -Direction Inbound -Protocol TCP -LocalPort {port} -Profile Private -Action Allow }}\"'"
+        "Start-Process powershell -Verb RunAs -ArgumentList '-NoProfile -Command \"\
+         if (-not (Get-NetFirewallRule -DisplayName ''Tether LAN Port {https_port}'' -ErrorAction SilentlyContinue)) {{ \
+           New-NetFirewallRule -DisplayName ''Tether LAN Port {https_port}'' -Direction Inbound -Protocol TCP -LocalPort {https_port} -Profile Private -Action Allow \
+         }}; \
+         if (-not (Get-NetFirewallRule -DisplayName ''Tether LAN HTTP Port {http_port}'' -ErrorAction SilentlyContinue)) {{ \
+           New-NetFirewallRule -DisplayName ''Tether LAN HTTP Port {http_port}'' -Direction Inbound -Protocol TCP -LocalPort {http_port} -Profile Private -Action Allow \
+         }}; \
+         if (-not (Get-NetFirewallRule -DisplayName ''Tether LAN Discovery UDP 45876'' -ErrorAction SilentlyContinue)) {{ \
+           New-NetFirewallRule -DisplayName ''Tether LAN Discovery UDP 45876'' -Direction Inbound -Protocol UDP -LocalPort 45876 -Profile Private -Action Allow \
+         }}\"'"
     );
     let _ = Command::new("powershell.exe")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])

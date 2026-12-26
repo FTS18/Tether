@@ -85,7 +85,8 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         String safeScheme = "http".equalsIgnoreCase(scheme) ? "http" : "https";
-        int parsedPort = 8765;
+        int defaultPort = "http".equals(safeScheme) ? 8767 : 8765;
+        int parsedPort = defaultPort;
         if (port != null && !port.trim().isEmpty()) {
             try {
                 int candidate = Integer.parseInt(port.trim());
@@ -96,8 +97,8 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
         }
-        String targetUrl = safeScheme + "://" + safeHost + ":" + parsedPort + "/play";
-        pendingPairUrl = targetUrl;
+        String apiBase = safeScheme + "://" + safeHost + ":" + parsedPort;
+        pendingPairUrl = apiBase;
         flushPendingPairUrl();
     }
 
@@ -108,8 +109,17 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() == null || getBridge().getWebView() == null) {
             return;
         }
-        String url = pendingPairUrl;
+        String apiBase = pendingPairUrl;
         pendingPairUrl = null;
-        getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(url));
+        String localUrl = getBridge().getLocalUrl();
+        if (localUrl == null || localUrl.isEmpty()) {
+            localUrl = "https://localhost";
+        }
+        if (localUrl.endsWith("/")) {
+            localUrl = localUrl.substring(0, localUrl.length() - 1);
+        }
+        // Keep the APK on its bundled local origin so secure APIs work without a Root CA.
+        String target = localUrl + "/?pair=" + Uri.encode(apiBase);
+        getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(target));
     }
 }

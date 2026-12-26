@@ -21,6 +21,7 @@ pub struct Settings {
     pub host: String,
     pub port: u16,
     pub local_ui_port: u16,
+    pub http_port: u16,
     pub max_players: usize,
     pub heartbeat_timeout_secs: f64,
     pub window_poll_interval_ms: u64,
@@ -57,6 +58,7 @@ impl Settings {
 
         let port = env_u16("PORT", 8765);
         let local_ui_port = env_u16("TETHER_UI_PORT", port.saturating_add(1));
+        let http_port = env_u16("TETHER_HTTP_PORT", port.saturating_add(2));
 
         let driver_mode = match env_str("DRIVER_MODE", "auto").to_lowercase().as_str() {
             "vigem" => DriverMode::Vigem,
@@ -75,6 +77,7 @@ impl Settings {
             host: env_str("HOST", "0.0.0.0"),
             port,
             local_ui_port,
+            http_port,
             max_players: env_u16("MAX_PLAYERS", 4).clamp(1, 4) as usize,
             heartbeat_timeout_secs: env_str("HEARTBEAT_TIMEOUT_SECONDS", "12")
                 .parse::<f64>()

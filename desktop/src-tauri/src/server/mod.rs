@@ -82,14 +82,23 @@ fn read_disk_asset(dist_dir: &Path, rel: &str) -> Option<(String, Vec<u8>)> {
         .map(|bytes| ("index.html".to_string(), bytes))
 }
 
-fn build_router(state: Arc<AppState>) -> Router {
-    Router::new()
+fn build_router(state: Arc<AppState>, include_admin: bool) -> Router {
+    let base = Router::new()
         .merge(routes_core::router())
         .merge(routes_auto::router())
-        .merge(routes_kbd::router())
         .merge(routes_stream::router())
-        .merge(routes_system::router())
-        .merge(ws_ctrl::router())
+        .merge(if include_admin {
+            routes_system::router()
+        } else {
+            routes_system::lan_router()
+        })
+        .merge(ws_ctrl::router());
+    let router = if include_admin {
+        base.merge(routes_kbd::router())
+    } else {
+        base
+    };
+    router
         .fallback(serve_spa)
         .layer(axum::middleware::map_response(add_pna_header))
         .layer(CorsLayer::permissive())
@@ -182,17 +191,19 @@ async fn serve_spa(
 pub struct ServerHandles {
     https_handle: Handle,
     ui_handle: Handle,
+    http_handle: Handle,
 }
 
 impl ServerHandles {
     pub fn graceful_shutdown(&self) {
         self.https_handle.graceful_shutdown(None);
         self.ui_handle.graceful_shutdown(None);
+        self.http_handle.graceful_shutdown(None);
     }
 }
 
-/// Starts both the LAN HTTPS server (for phones / WebCodecs / PWA) and a loopback-only
-/// HTTP listener strictly for the embedded Tauri WebView2 window so it needs zero root CA trust.
+/// Starts LAN HTTPS (for browsers/iOS PWA), loopback HTTP (for the embedded Tauri UI),
+/// and a LAN HTTP listener without admin/driver routes so the Android APK needs no Root CA.
 pub async fn start_servers(state: Arc<AppState>) -> Result<ServerHandles, String> {
     let ips = discover_lan_ipv4();
     if let Ok(mut guard) = state.lan_ips.write() {
@@ -206,8 +217,9 @@ pub async fn start_servers(state: Arc<AppState>) -> Result<ServerHandles, String
         .await
         .map_err(|e| format!("Failed loading TLS config: {e}"))?;
 
-    let app_https = build_router(Arc::clone(&state));
-    let app_ui = build_router(Arc::clone(&state));
+    let app_https = build_router(Arc::clone(&state), true);
+    let app_ui = build_router(Arc::clone(&state), true);
+    let app_http = build_router(Arc::clone(&state), false);
 
     let https_addr: SocketAddr = format!("{}:{}", state.settings.host, state.settings.port)
         .parse()
@@ -215,11 +227,16 @@ pub async fn start_servers(state: Arc<AppState>) -> Result<ServerHandles, String
     let ui_addr: SocketAddr = format!("127.0.0.1:{}", state.settings.local_ui_port)
         .parse()
         .map_err(|e| format!("Invalid UI bind addr: {e}"))?;
+    let http_addr: SocketAddr = format!("{}:{}", state.settings.host, state.settings.http_port)
+        .parse()
+        .map_err(|e| format!("Invalid LAN HTTP bind addr: {e}"))?;
 
     let https_handle = Handle::new();
     let ui_handle = Handle::new();
+    let http_handle = Handle::new();
     let https_h = https_handle.clone();
     let ui_h = ui_handle.clone();
+    let http_h = http_handle.clone();
 
     tokio::spawn(async move {
         info!("Tether LAN HTTPS ready on https://{https_addr}");
@@ -243,8 +260,20 @@ pub async fn start_servers(state: Arc<AppState>) -> Result<ServerHandles, String
         }
     });
 
+    tokio::spawn(async move {
+        info!("Tether LAN HTTP ready on http://{http_addr}/play (APK no-CA mode)");
+        if let Err(err) = axum_server::bind(http_addr)
+            .handle(http_h)
+            .serve(app_http.into_make_service())
+            .await
+        {
+            error!("LAN HTTP server exited: {err}");
+        }
+    });
+
     Ok(ServerHandles {
         https_handle,
         ui_handle,
+        http_handle,
     })
 }

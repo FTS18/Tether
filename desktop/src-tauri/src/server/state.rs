@@ -225,9 +225,9 @@ impl AppState {
 
     pub fn pair_deep_link(&self) -> String {
         format!(
-            "tether://pair?host={}&port={}&scheme=https",
+            "tether://pair?host={}&port={}&scheme=http",
             self.primary_lan_ip(),
-            self.settings.port
+            self.settings.http_port
         )
     }
 

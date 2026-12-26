@@ -36,9 +36,10 @@ import type { StreamQualityPreset, StreamTransport } from "@/types/session";
 
 interface ControllerViewProps {
   onOpenHost: () => void;
+  onPairedHost?: (apiBase: string) => void;
 }
 
-export function ControllerView({ onOpenHost }: ControllerViewProps) {
+export function ControllerView({ onOpenHost, onPairedHost }: ControllerViewProps) {
   const prefs = useControllerPrefs();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -148,7 +149,7 @@ export function ControllerView({ onOpenHost }: ControllerViewProps) {
           }
         />
         {hostSwitchOpen ? (
-          <HostSwitcherModal onClose={() => setHostSwitchOpen(false)} />
+          <HostSwitcherModal onClose={() => setHostSwitchOpen(false)} onPaired={onPairedHost} />
         ) : null}
       </main>
     );
@@ -344,7 +345,7 @@ export function ControllerView({ onOpenHost }: ControllerViewProps) {
       ) : null}
 
       {hostSwitchOpen ? (
-        <HostSwitcherModal onClose={() => setHostSwitchOpen(false)} />
+        <HostSwitcherModal onClose={() => setHostSwitchOpen(false)} onPaired={onPairedHost} />
       ) : null}
 
       {installOpen ? (

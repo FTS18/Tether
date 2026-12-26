@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Camera, RotateCw, Wifi } from "lucide-react";
 import {
-  buildPlayUrl,
+  connectToHost,
   discoverLanHosts,
   getLastHost,
   isBundledLocalOrigin,
-  navigateToHost,
   parseHostTarget,
+  resolveDiscoveredBase,
 } from "@/lib/pairing";
 import type { DiscoveredHost } from "@/lib/pairing";
 import { QrScannerPanel } from "@/components/controller/QrScannerPanel";
@@ -15,16 +15,19 @@ import { Button } from "@/components/ui/Button";
 interface HostPairingContentProps {
   autoDiscover?: boolean;
   defaultUrl?: string;
+  onPaired?: (apiBase: string) => void;
 }
 
 export function HostPairingContent({
   autoDiscover = false,
   defaultUrl,
+  onPaired,
 }: HostPairingContentProps) {
+  const preferHttp = isBundledLocalOrigin();
   const [url, setUrl] = useState(
-    () => defaultUrl ?? getLastHost() ?? (isBundledLocalOrigin() ? "" : `${window.location.origin}/play`),
+    () => defaultUrl ?? getLastHost(preferHttp) ?? (preferHttp ? "" : `${window.location.origin}/play`),
   );
-  const [lastHost] = useState<string | null>(() => getLastHost());
+  const [lastHost] = useState<string | null>(() => getLastHost(preferHttp));
   const [scanning, setScanning] = useState(false);
   const [discovering, setDiscovering] = useState(false);
   const [discovered, setDiscovered] = useState<DiscoveredHost[]>([]);
@@ -42,7 +45,7 @@ export function HostPairingContent({
       const list = await discoverLanHosts(1400);
       setDiscovered(list);
       if (list.length === 0 && !quietWhenEmpty) {
-        setStatusNote("No Tether PC answered yet. Check Private Wi-Fi and port 8765 / UDP 45876.");
+        setStatusNote("No Tether PC answered yet. Check Private Wi-Fi and Allow LAN Port in Tether.exe.");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not scan Wi-Fi.");
@@ -58,14 +61,14 @@ export function HostPairingContent({
 
   const handleConnect = (target: string) => {
     setError(null);
-    navigateToHost(target);
+    connectToHost(target, onPaired);
   };
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const target = parseHostTarget(url);
+    const target = parseHostTarget(url, preferHttp);
     if (!target) {
-      setError("Enter a valid PC IP (e.g. 192.168.1.5:8765), https:// URL, or tether://pair link.");
+      setError("Enter a valid PC IP (e.g. 192.168.1.5), host:port URL, or tether://pair link.");
       return;
     }
     handleConnect(target);
@@ -96,8 +99,9 @@ export function HostPairingContent({
         {discovered.length > 0 ? (
           <div className="space-y-1.5">
             {discovered.map((item) => {
-              const scheme = item.scheme === "http" ? "http" : "https";
-              const target = buildPlayUrl(item.host, item.port, scheme);
+              const target = resolveDiscoveredBase(item, preferHttp);
+              const displayPort = preferHttp && item.httpPort ? item.httpPort : item.port;
+              const isNoCa = target.startsWith("http://");
               return (
                 <button
                   key={target}
@@ -109,7 +113,8 @@ export function HostPairingContent({
                     {item.name}
                   </span>
                   <code className="shrink-0 font-mono text-[11px] text-(--text-secondary)">
-                    {item.host}:{item.port}
+                    {item.host}:{displayPort}
+                    {isNoCa ? " · No CA" : ""}
                   </code>
                 </button>
               );
@@ -152,7 +157,7 @@ export function HostPairingContent({
               inputMode="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder="192.168.1.5:8765"
+              placeholder={preferHttp ? "192.168.1.5" : "192.168.1.5:8765"}
               className="min-w-0 flex-1 rounded-[2px] border border-(--border-strong) bg-(--bg-well) px-3 py-1.5 font-mono text-(length:--text-xs) text-(--text-primary) placeholder:text-(--text-muted)"
             />
             <Button type="submit" variant="primary" size="sm">
@@ -180,7 +185,7 @@ export function HostPairingContent({
           <div className="flex h-28 flex-col items-center justify-center gap-2 rounded-[2px] border border-dashed border-(--border-strong) bg-(--bg-well) px-3 text-center">
             <Camera className="h-5 w-5 text-(--text-muted)" strokeWidth={1.5} />
             <p className="text-(length:--text-xs) text-(--text-muted)">
-              Point at the LAN URL or APK Link QR shown inside Tether.exe.
+              Point at the APK Link or LAN URL QR shown inside Tether.exe.
             </p>
           </div>
         )}
@@ -205,7 +210,9 @@ export function HostPairingContent({
           </p>
         ) : (
           <p className="text-[11px] leading-relaxed text-(--text-muted)">
-            First time on HTTPS? Install Tether&apos;s Root CA on Android if the PC page fails TLS.
+            {preferHttp
+              ? "Connects over LAN HTTP (port 8767) — no Root CA install needed."
+              : "Use a private Wi-Fi network or mobile hotspot."}
           </p>
         )}
       </section>
