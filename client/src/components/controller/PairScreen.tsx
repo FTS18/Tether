@@ -1,36 +1,48 @@
+import { useEffect } from "react";
 import { HostPairingContent } from "@/components/controller/HostPairingContent";
+import { setAppOrientation } from "@/lib/orientation";
 
 interface PairScreenProps {
   onPaired: (apiBase: string) => void;
 }
 
 export function PairScreen({ onPaired }: PairScreenProps) {
+  useEffect(() => {
+    setAppOrientation("portrait");
+  }, []);
+
   return (
-    <main className="safe-area-pad flex min-h-dvh flex-col justify-center bg-(--bg-canvas) p-4">
-      <div className="mx-auto w-full max-w-3xl space-y-4 rounded-[2px] border border-(--border-strong) bg-(--bg-surface) p-4 sm:p-5">
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-(--border-subtle) pb-3">
-          <div className="flex items-center gap-2.5">
+    <main className="safe-area-pad flex min-h-dvh flex-col bg-(--bg-canvas) px-4 py-6 sm:justify-center sm:p-6">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-5 sm:max-w-2xl">
+        <header className="flex items-center justify-between gap-3 border-b border-(--border-subtle) pb-4">
+          <div className="flex items-center gap-3">
             <span
               aria-hidden="true"
-              className="flex h-7 w-7 items-center justify-center rounded-[2px] bg-(--text-primary) font-(family-name:--font-display) text-base leading-none text-(--bg-well)"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] bg-(--text-primary) font-(family-name:--font-display) text-lg leading-none text-(--bg-well)"
             >
               T
             </span>
             <div>
-              <h1 className="font-display text-lg uppercase leading-none tracking-wide text-(--text-primary)">
-                Pair Tether Host
+              <h1 className="font-display text-xl uppercase leading-none tracking-wide text-(--text-primary)">
+                Tether
               </h1>
-              <p className="mt-0.5 text-[11px] text-(--text-muted)">
-                Same Wi-Fi or mobile hotspot · No Root CA needed
+              <p className="mt-1 text-(length:--text-xs) text-(--text-muted)">
+                Connect to your PC on Wi-Fi
               </p>
             </div>
           </div>
           <span className="rounded-[2px] border border-(--border-strong) bg-(--bg-well) px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-(--text-secondary)">
-            Offline Ready
+            No Root CA
           </span>
         </header>
 
-        <HostPairingContent autoDiscover onPaired={onPaired} />
+        <section className="rounded-[2px] border border-(--border-strong) bg-(--bg-surface) p-4 sm:p-5">
+          <HostPairingContent autoDiscover onPaired={onPaired} />
+        </section>
+
+        <p className="text-center font-mono text-[10px] uppercase tracking-wider text-(--text-muted)">
+          Switches to landscape automatically when connected
+        </p>
       </div>
     </main>
   );

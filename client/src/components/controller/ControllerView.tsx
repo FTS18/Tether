@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RotateCcw, Smartphone } from "lucide-react";
+import { setAppOrientation } from "@/lib/orientation";
 import {
   overrideButtonHint,
   setControlContext,
@@ -60,6 +61,10 @@ export function ControllerView({ onOpenHost, onPairedHost }: ControllerViewProps
   const [gyroEnabled, setGyroEnabled] = useState(false);
 
   const session = useControllerSession(prefs.rumbleEnabled);
+  const hasProfile = Boolean(session.profile);
+  useEffect(() => {
+    setAppOrientation(hasProfile ? "landscape" : "portrait");
+  }, [hasProfile]);
   const pump = useInputPump(session.sendInput);
   const install = useInstallPrompt();
   const fullscreen = useFullscreen();

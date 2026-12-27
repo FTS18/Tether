@@ -54,10 +54,20 @@
               built-in Keyboard Splitter.
             </p>
             <div class="hero-actions">
-              <a class="btn btn-primary" href="https://github.com/FTS18/Tether/releases/latest">
+              <a
+                class="btn btn-primary"
+                data-release-asset="setup"
+                href="https://github.com/FTS18/Tether/releases/latest/download/Tether_0.3.3_x64-setup.exe"
+                download
+              >
                 Download Windows (.exe)
               </a>
-              <a class="btn btn-surface" href="https://github.com/FTS18/Tether/releases/latest">
+              <a
+                class="btn btn-surface"
+                data-release-asset="apk"
+                href="https://github.com/FTS18/Tether/releases/latest/download/Tether-v0.3.3.apk"
+                download
+              >
                 Download Android APK
               </a>
             </div>
@@ -99,30 +109,40 @@
             <article class="card">
               <div class="card-top">
                 <span class="tag">Windows 10/11</span>
-                <span class="meta">Portable / NSIS</span>
+                <span class="meta" data-release-meta="setup">Portable / NSIS</span>
               </div>
               <h3>Tether Desktop Host</h3>
               <p>
                 Native Rust + WebView2 tray app. Auto-creates virtual Xbox 360 / DS4 pads via
                 ViGEmBus, splits a second USB keyboard, and streams via NVENC or x264.
               </p>
-              <a class="btn btn-primary btn-full" href="https://github.com/FTS18/Tether/releases/latest">
-                Download for Windows (.exe)
+              <a
+                class="btn btn-primary btn-full"
+                data-release-asset="portable"
+                href="https://github.com/FTS18/Tether/releases/latest/download/Tether.exe"
+                download
+              >
+                Download Portable (.exe)
               </a>
             </article>
 
             <article class="card">
               <div class="card-top">
                 <span class="tag">Android 7+</span>
-                <span class="meta">APK</span>
+                <span class="meta" data-release-meta="apk">APK · No Root CA</span>
               </div>
               <h3>Tether Android APK</h3>
               <p>
-                Notch-aware fullscreen landscape gamepad with Wi-Fi auto-discovery (UDP),
-                <code>tether://pair</code> QR pairing, haptic rumble, LOQ Trackpad, and DS4 gyro.
+                Starts in portrait for Wi-Fi auto-discovery and QR scanning, rotates into
+                notch-aware fullscreen landscape play with rumble, LOQ Trackpad, and DS4 gyro.
               </p>
-              <a class="btn btn-surface btn-full" href="https://github.com/FTS18/Tether/releases/latest">
-                Download APK
+              <a
+                class="btn btn-surface btn-full"
+                data-release-asset="apk"
+                href="https://github.com/FTS18/Tether/releases/latest/download/Tether-v0.3.3.apk"
+                download
+              >
+                Download Latest APK
               </a>
             </article>
 

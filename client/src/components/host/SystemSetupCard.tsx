@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, AlertTriangle, RefreshCw, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, CheckCircle2, ExternalLink, RefreshCw, ShieldCheck } from "lucide-react";
 import { z } from "zod";
 import { requestJson } from "@/lib/apiClient";
 import { Button } from "@/components/ui/Button";
@@ -13,7 +13,7 @@ const checkItemSchema = z.object({
   action: z.string().nullable().optional(),
 });
 
-const systemChecksSchema = z.object({
+export const systemChecksSchema = z.object({
   version: z.string(),
   privacyMode: z.boolean(),
   updaterConfigured: z.boolean(),
@@ -35,7 +35,7 @@ const updateCheckSchema = z.object({
   error: z.string().optional(),
 });
 
-type SystemChecks = z.infer<typeof systemChecksSchema>;
+export type SystemChecks = z.infer<typeof systemChecksSchema>;
 
 const ACTION_LABELS: Record<string, { label: string; endpoint: string }> = {
   install_vigem: { label: "Install", endpoint: "/api/system/install-vigembus" },
@@ -44,29 +44,27 @@ const ACTION_LABELS: Record<string, { label: string; endpoint: string }> = {
 };
 
 interface SystemSetupCardProps {
+  report: SystemChecks | null;
+  onRefresh: () => void;
+  onOpenLocalPad: () => void;
   onError: (msg: string) => void;
 }
 
-export function SystemSetupCard({ onError }: SystemSetupCardProps) {
-  const [report, setReport] = useState<SystemChecks | null>(null);
+export function SystemSetupCard({
+  report,
+  onRefresh,
+  onOpenLocalPad,
+  onError,
+}: SystemSetupCardProps) {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(async () => {
-    try {
-      const data = await requestJson("/api/system/checks", systemChecksSchema);
-      setReport(data);
-    } catch {
-      // Ignore if host is restarting or offline.
-      setReport(null);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
   if (!report) return null;
+
+  const visibleItems = report.items.filter(
+    (item) => item.id !== "privacy" && item.id !== "tls",
+  );
+  const tlsItem = report.items.find((item) => item.id === "tls");
 
   const runAction = async (actionKey: string) => {
     const spec = ACTION_LABELS[actionKey];
@@ -76,7 +74,7 @@ export function SystemSetupCard({ onError }: SystemSetupCardProps) {
     try {
       const res = await requestJson(spec.endpoint, actionResultSchema, { method: "POST" });
       if (res.message) setNote(res.message);
-      window.setTimeout(() => void refresh(), 2000);
+      window.setTimeout(() => onRefresh(), 2000);
     } catch (err) {
       onError(err instanceof Error ? err.message : "Action failed.");
     } finally {
@@ -89,9 +87,7 @@ export function SystemSetupCard({ onError }: SystemSetupCardProps) {
     setNote(null);
     try {
       const res = await requestJson("/api/system/update-check", updateCheckSchema);
-      if (!res.configured) {
-        setNote(`v${res.currentVersion} · Updater feed not configured yet.`);
-      } else if (res.error) {
+      if (res.error) {
         setNote(res.error);
       } else if (res.updateAvailable) {
         setNote(`Update available: v${res.latestVersion} (current v${res.currentVersion}).`);
@@ -111,19 +107,25 @@ export function SystemSetupCard({ onError }: SystemSetupCardProps) {
         <div className="space-y-0.5">
           <h2 className="flex items-center gap-1.5 text-(length:--text-base) font-semibold text-(--text-primary)">
             <ShieldCheck className="h-4 w-4 text-(--accent-emerald)" strokeWidth={1.5} />
-            Setup &amp; Privacy
+            System Setup
           </h2>
           <p className="text-(length:--text-xs) text-(--text-secondary)">
-            v{report.version} · Zero account · Zero telemetry
+            v{report.version} · Local-only · Zero accounts
           </p>
         </div>
-        <Button variant="ghost" size="sm" disabled={busy} onClick={() => void refresh()} aria-label="Re-check setup">
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={busy}
+          onClick={onRefresh}
+          aria-label="Re-check setup"
+        >
           <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
         </Button>
       </div>
 
       <ul className="space-y-1.5">
-        {report.items.map((item) => {
+        {visibleItems.map((item) => {
           const actionSpec = item.action ? ACTION_LABELS[item.action] : undefined;
           return (
             <li
@@ -132,9 +134,15 @@ export function SystemSetupCard({ onError }: SystemSetupCardProps) {
             >
               <div className="flex min-w-0 items-center gap-2">
                 {item.status === "ok" ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-(--accent-emerald)" strokeWidth={1.5} />
+                  <CheckCircle2
+                    className="h-3.5 w-3.5 shrink-0 text-(--accent-emerald)"
+                    strokeWidth={1.5}
+                  />
                 ) : (
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-(--accent-amber)" strokeWidth={1.5} />
+                  <AlertTriangle
+                    className="h-3.5 w-3.5 shrink-0 text-(--accent-amber)"
+                    strokeWidth={1.5}
+                  />
                 )}
                 <div className="min-w-0">
                   <p className="truncate text-(length:--text-xs) font-medium text-(--text-primary)">
@@ -158,11 +166,27 @@ export function SystemSetupCard({ onError }: SystemSetupCardProps) {
         })}
       </ul>
 
-      <div className="flex items-center justify-between gap-2 pt-0.5">
-        <Button variant="surface" size="sm" disabled={busy} onClick={() => void checkUpdates()} className="w-full">
-          Check for Updates
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-(--border-subtle) pt-2.5">
+        {report.updaterConfigured ? (
+          <Button variant="surface" size="sm" disabled={busy} onClick={() => void checkUpdates()}>
+            Check for Updates
+          </Button>
+        ) : null}
+        <button
+          type="button"
+          onClick={onOpenLocalPad}
+          className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-(--text-secondary) hover:text-(--text-primary)"
+        >
+          <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
+          Test Controller Here
+        </button>
       </div>
+
+      {tlsItem ? (
+        <p className="text-[11px] text-(--text-muted)">
+          Browser HTTPS: {tlsItem.detail} (Android APK uses port 8767 with no Root CA.)
+        </p>
+      ) : null}
 
       {note ? (
         <p className="text-(length:--text-xs) text-(--text-secondary)">{note}</p>
