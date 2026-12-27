@@ -17,6 +17,7 @@ import type { AutoLabelMeta, ControlContext, ControllerProfile } from "@/types/p
 import type { StreamQualityPreset, StreamTransport } from "@/types/session";
 import type { PromptTheme } from "@/components/controller/PromptGlyphPack";
 import type { ColorScheme } from "@/hooks/useControllerPrefs";
+import type { GyroAimMode } from "@/hooks/useGyroSteering";
 import { ActionRow, DrawerSection, SwitchRow } from "@/components/controller/DrawerPrimitives";
 
 interface ControllerSettingsDrawerProps {
@@ -41,7 +42,12 @@ interface ControllerSettingsDrawerProps {
   streamTransport: StreamTransport | "auto";
   streamQuality: StreamQualityPreset;
   overlayOpacity: number;
-  gyroEnabled: boolean;
+  floatingStick: boolean;
+  slidePress: boolean;
+  stickDeadzone: number;
+  stickCurve: number;
+  gyroMode: GyroAimMode;
+  gyroSensitivity: number;
   gyroError: string | null;
   onClose: () => void;
   onChangePreferences: (prefs: {
@@ -71,13 +77,19 @@ interface ControllerSettingsDrawerProps {
   onChangeStreamTransport: (transport: StreamTransport | "auto") => void;
   onChangeStreamQuality: (preset: StreamQualityPreset) => void;
   onChangeOverlayOpacity: (opacity: number) => void;
-  onToggleGyro: () => void;
+  onToggleFloatingStick: () => void;
+  onToggleSlidePress: () => void;
+  onChangeStickDeadzone: (value: number) => void;
+  onChangeStickCurve: (value: number) => void;
+  onChangeGyroMode: (mode: GyroAimMode) => void;
+  onChangeGyroSensitivity: (value: number) => void;
 }
 
 const QUALITY_OPTIONS: StreamQualityPreset[] = ["720p30", "720p60", "1080p30", "1080p60"];
 
 function shortLayoutName(name: string): string {
   if (name.startsWith("Wrestling")) return "Brawler";
+  if (name.startsWith("Minecraft")) return "MC Java";
   if (name.startsWith("Racing")) return "Racing";
   if (name.startsWith("Retro")) return "Retro";
   if (name.startsWith("DualShock")) return "DualShock";
@@ -168,13 +180,17 @@ export function ControllerSettingsDrawer(props: ControllerSettingsDrawerProps) {
                   <p className="font-mono text-[10px] uppercase tracking-wider text-(--text-muted)">
                     Device
                   </p>
-                  <div className="grid grid-cols-2 gap-1 rounded-[10px] bg-(--bg-surface) p-1">
-                    {(["xbox360", "ds4"] as const).map((kind) => (
+                  <div className="grid grid-cols-3 gap-1 rounded-[10px] bg-(--bg-surface) p-1">
+                    {(["xbox360", "ds4", "kbm"] as const).map((kind) => (
                       <button
                         key={kind}
                         type="button"
                         onClick={() =>
-                          props.onChangePreferences({ controllerType: kind, followAuto: false })
+                          props.onChangePreferences({
+                            controllerType: kind,
+                            profileId: kind === "kbm" ? "minecraft-java-kbm" : undefined,
+                            followAuto: false,
+                          })
                         }
                         className={`rounded-[7px] py-1.5 text-(length:--text-xs) font-medium transition-colors ${
                           controllerType === kind
@@ -182,7 +198,7 @@ export function ControllerSettingsDrawer(props: ControllerSettingsDrawerProps) {
                             : "text-(--text-secondary) hover:text-(--text-primary)"
                         }`}
                       >
-                        {kind === "xbox360" ? "Xbox 360" : "DualShock 4"}
+                        {kind === "xbox360" ? "Xbox 360" : kind === "ds4" ? "DualShock" : "KB + Mouse"}
                       </button>
                     ))}
                   </div>
@@ -319,13 +335,72 @@ export function ControllerSettingsDrawer(props: ControllerSettingsDrawerProps) {
                   ))}
                 </div>
               </div>
-              {activeProfile.layoutKind === "racing" || controllerType === "ds4" ? (
-                <SwitchRow
-                  label={activeProfile.layoutKind === "racing" ? "Gyro Steering" : "6-Axis Gyro"}
-                  checked={props.gyroEnabled}
-                  onToggle={props.onToggleGyro}
-                />
-              ) : null}
+              <div className="mt-1 space-y-2 border-t border-(--border-subtle) px-2 pb-1.5 pt-2.5">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-(--text-muted)">
+                  Touch &amp; Aim Feel
+                </p>
+                <SwitchRow label="Floating LS" checked={props.floatingStick} onToggle={props.onToggleFloatingStick} />
+                <SwitchRow label="Slide-Press ABXY" checked={props.slidePress} onToggle={props.onToggleSlidePress} />
+                <label className="flex items-center justify-between gap-3 text-(length:--text-xs) text-(--text-secondary)">
+                  <span>Deadzone ({Math.round(props.stickDeadzone * 100)}%)</span>
+                  <input
+                    type="range"
+                    min={0.02}
+                    max={0.25}
+                    step={0.01}
+                    value={props.stickDeadzone}
+                    onChange={(e) => props.onChangeStickDeadzone(Number(e.target.value))}
+                    className="w-32 accent-(--accent-primary)"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-3 text-(length:--text-xs) text-(--text-secondary)">
+                  <span>Aim Curve ({props.stickCurve.toFixed(2)}×)</span>
+                  <input
+                    type="range"
+                    min={1}
+                    max={2.5}
+                    step={0.05}
+                    value={props.stickCurve}
+                    onChange={(e) => props.onChangeStickCurve(Number(e.target.value))}
+                    className="w-32 accent-(--accent-primary)"
+                  />
+                </label>
+                <div className="space-y-1.5 pt-1">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-(--text-muted)">
+                    Gyro Aim
+                  </p>
+                  <div className="grid grid-cols-4 gap-1 rounded-[9px] bg-(--bg-surface) p-1">
+                    {(["off", "stick_rs", "racing", "ds4"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => props.onChangeGyroMode(mode)}
+                        className={`rounded-[6px] py-1 font-mono text-[10px] uppercase transition-colors ${
+                          props.gyroMode === mode
+                            ? "bg-(--accent-primary) font-semibold text-(--bg-well)"
+                            : "text-(--text-secondary) hover:text-(--text-primary)"
+                        }`}
+                      >
+                        {mode === "stick_rs" ? "RS" : mode}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {props.gyroMode !== "off" ? (
+                  <label className="flex items-center justify-between gap-3 text-(length:--text-xs) text-(--text-secondary)">
+                    <span>Gyro Sens ({props.gyroSensitivity.toFixed(1)}×)</span>
+                    <input
+                      type="range"
+                      min={0.4}
+                      max={2.5}
+                      step={0.1}
+                      value={props.gyroSensitivity}
+                      onChange={(e) => props.onChangeGyroSensitivity(Number(e.target.value))}
+                      className="w-32 accent-(--accent-primary)"
+                    />
+                  </label>
+                ) : null}
+              </div>
 
               {props.streamEnabled ? (
                 <div className="mt-1 space-y-2.5 border-t border-(--border-subtle) px-2 pb-1.5 pt-2.5">

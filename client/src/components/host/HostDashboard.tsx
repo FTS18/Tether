@@ -155,7 +155,7 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
             </Badge>
             <Badge tone="neutral" className="font-mono">
               <Radio className="h-3 w-3" strokeWidth={1.5} />
-              {snapshot?.version ? `v${snapshot.version}` : "v0.3.4"}
+              {snapshot?.version ? `v${snapshot.version}` : "v0.3.5"}
             </Badge>
           </div>
         </header>
@@ -186,6 +186,29 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
           <>
             {!snapshot.driver.available ? (
               <DriverBanner driver={snapshot.driver} onOpenSetup={() => setTab("setup")} />
+            ) : null}
+
+            {snapshot.anticheatWarning ? (
+              <div
+                role="alert"
+                className="flex flex-col justify-between gap-2 rounded-[2px] border border-(--accent-amber)/40 bg-(--accent-amber-soft) px-4 py-3 text-(length:--text-xs) sm:flex-row sm:items-center"
+              >
+                <div className="flex items-start gap-2 text-(--text-primary)">
+                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-(--accent-amber)" strokeWidth={1.5} />
+                  <span>{snapshot.anticheatWarning}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void fetch("/api/keyboard-splitter/uninstall-interception", { method: "POST" }).catch(() =>
+                      setActionError("Could not launch Interception uninstaller."),
+                    );
+                  }}
+                  className="shrink-0 rounded-[2px] border border-(--border-strong) bg-(--bg-well) px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-(--text-primary) hover:bg-(--bg-elevated)"
+                >
+                  Uninstall Driver
+                </button>
+              </div>
             ) : null}
 
             {tab === "home" ? (

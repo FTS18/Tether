@@ -128,6 +128,7 @@ export function SlotList({ slots, profiles, onError }: SlotListProps) {
                     >
                       <option value="xbox360">Xbox 360</option>
                       <option value="ds4">DualShock 4</option>
+                      <option value="kbm">KB + Mouse</option>
                     </select>
 
                     <select

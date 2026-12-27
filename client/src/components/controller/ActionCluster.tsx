@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ButtonName, ControllerType } from "@/types/controller";
 import type { ButtonHints, ButtonLabels, ProfileFeatures } from "@/types/profile";
 import { triggerHaptic } from "@/lib/haptics";
 import { PromptGlyph } from "@/components/controller/PromptGlyphPack";
 import type { PromptTheme } from "@/components/controller/PromptGlyphPack";
+
+type FaceBtn = "south" | "east" | "west" | "north";
 
 interface ActionClusterProps {
   controllerType: ControllerType;
@@ -13,27 +15,28 @@ interface ActionClusterProps {
   showHints: boolean;
   features: ProfileFeatures;
   enlarged: boolean;
+  slidePress?: boolean;
   livePrompts?: Record<string, string>;
   relabelMode?: boolean;
   onRelabel?: (key: string, buttonLabel: string, currentHint: string) => void;
   onButton: (button: ButtonName, pressed: boolean) => void;
 }
 
-const XBOX_ACCENTS: Record<"south" | "east" | "west" | "north", string> = {
+const XBOX_ACCENTS: Record<FaceBtn, string> = {
   south: "border-(--pad-a)/65 text-(--pad-a)",
   east: "border-(--pad-b)/65 text-(--pad-b)",
   west: "border-(--pad-x)/65 text-(--pad-x)",
   north: "border-(--pad-y)/65 text-(--pad-y)",
 };
 
-const DS4_ACCENTS: Record<"south" | "east" | "west" | "north", string> = {
+const DS4_ACCENTS: Record<FaceBtn, string> = {
   south: "border-(--pad-x)/65 text-(--pad-x)",
   east: "border-(--pad-b)/65 text-(--pad-b)",
   west: "border-(--accent-rose)/65 text-(--accent-rose)",
   north: "border-(--pad-a)/65 text-(--pad-a)",
 };
 
-const POSITION_CLASSES: Record<"south" | "east" | "west" | "north", string> = {
+const POSITION_CLASSES: Record<FaceBtn, string> = {
   north: "top-0 left-1/2 -translate-x-1/2",
   south: "bottom-0 left-1/2 -translate-x-1/2",
   west: "left-0 top-1/2 -translate-y-1/2",
@@ -48,7 +51,7 @@ const COMPACT_HINTS: Record<string, string> = {
   "Light Strike": "Light",
   "Grab / Irish Whip": "Grab",
   "Reverse / Block": "Reverse",
-  "Handbrake": "Brake",
+  Handbrake: "Brake",
   "Rewind / Cam": "Rewind",
   "Nitro / Look": "Nitro",
   "Reset / Clutch": "Reset",
@@ -68,12 +71,15 @@ export function ActionCluster({
   hints,
   showHints,
   enlarged,
+  slidePress = true,
   livePrompts,
   relabelMode = false,
   onRelabel,
   onButton,
 }: ActionClusterProps) {
   const [pressed, setPressed] = useState<Record<string, boolean>>({});
+  const clusterRef = useRef<HTMLDivElement | null>(null);
+  const activePointerRef = useRef<Map<number, FaceBtn>>(new Map());
   const accents = controllerType === "ds4" ? DS4_ACCENTS : XBOX_ACCENTS;
   const clusterSize = enlarged
     ? "h-36 w-36 sm:h-42 sm:w-42 lg:h-56 lg:w-56"
@@ -82,13 +88,44 @@ export function ActionCluster({
     ? "h-13 w-13 sm:h-14.5 sm:w-14.5 lg:h-19 lg:w-19 text-(length:--text-sm) lg:text-(length:--text-base)"
     : "h-12 w-12 sm:h-13.5 sm:w-13.5 lg:h-18 lg:w-18 text-(length:--text-xs) lg:text-(length:--text-sm)";
 
-  const buttons: Array<"north" | "south" | "west" | "east"> = ["north", "west", "east", "south"];
+  const buttons: FaceBtn[] = ["north", "west", "east", "south"];
+
+  const setBtnState = (pos: FaceBtn, down: boolean) => {
+    setPressed((prev) => (Boolean(prev[pos]) === down ? prev : { ...prev, [pos]: down }));
+    onButton(pos, down);
+  };
+
+  const releasePointer = (pointerId: number) => {
+    const prev = activePointerRef.current.get(pointerId);
+    if (!prev) return;
+    activePointerRef.current.delete(pointerId);
+    setBtnState(prev, false);
+  };
 
   return (
     <div
+      ref={clusterRef}
       className={`pad-surface relative shrink-0 ${clusterSize}`}
       role="group"
       aria-label="Action Buttons"
+      onPointerMove={(e) => {
+        if (!slidePress || relabelMode) return;
+        const current = activePointerRef.current.get(e.pointerId);
+        if (!current) return;
+        const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-face-btn]");
+        const next = hit?.getAttribute("data-face-btn") as FaceBtn | null;
+        if (!next || next === current) return;
+        activePointerRef.current.set(e.pointerId, next);
+        setBtnState(current, false);
+        triggerHaptic(6);
+        setBtnState(next, true);
+      }}
+      onPointerUp={(e) => {
+        if (!relabelMode) releasePointer(e.pointerId);
+      }}
+      onPointerCancel={(e) => {
+        if (!relabelMode) releasePointer(e.pointerId);
+      }}
     >
       {buttons.map((pos) => {
         const liveLabel = livePrompts?.[pos];
@@ -98,6 +135,7 @@ export function ActionCluster({
           <button
             key={pos}
             type="button"
+            data-face-btn={pos}
             data-pressed={Boolean(pressed[pos])}
             aria-label={sub ? `${labels[pos]} — ${rawHint}` : labels[pos]}
             aria-pressed={Boolean(pressed[pos])}
@@ -112,20 +150,10 @@ export function ActionCluster({
                 onRelabel(pos, labels[pos], hints[pos]);
                 return;
               }
-              e.currentTarget.setPointerCapture(e.pointerId);
-              setPressed((prev) => ({ ...prev, [pos]: true }));
+              activePointerRef.current.set(e.pointerId, pos);
+              clusterRef.current?.setPointerCapture(e.pointerId);
               triggerHaptic(10);
-              onButton(pos, true);
-            }}
-            onPointerUp={() => {
-              if (relabelMode) return;
-              setPressed((prev) => ({ ...prev, [pos]: false }));
-              onButton(pos, false);
-            }}
-            onPointerCancel={() => {
-              if (relabelMode) return;
-              setPressed((prev) => ({ ...prev, [pos]: false }));
-              onButton(pos, false);
+              setBtnState(pos, true);
             }}
             className={`hw-cap pad-surface absolute flex flex-col items-center justify-center rounded-full px-1 font-semibold leading-none ${btnSize} ${POSITION_CLASSES[pos]} ${
               liveLabel

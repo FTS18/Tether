@@ -1,6 +1,6 @@
 [package]
 name = "tether-host"
-version = "0.3.4"
+version = "0.3.5"
 edition = "2021"
 description = "Tether native Windows host and universal LAN virtual controller"
 authors = ["Tether"]

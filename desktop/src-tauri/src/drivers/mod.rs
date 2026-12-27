@@ -1,4 +1,5 @@
 pub mod ds4_ex;
+pub mod kbm;
 pub mod noop;
 pub mod vigem;
 
@@ -64,6 +65,9 @@ impl GamepadDriverFactory {
     }
 
     pub fn create(&self, controller_type: ControllerType) -> Box<dyn VirtualGamepad> {
+        if controller_type == ControllerType::Kbm {
+            return Box::new(kbm::KbmDriver::new());
+        }
         if let Some(client) = &self.vigem_client {
             match vigem::create_vigem_pad(Arc::clone(client), controller_type) {
                 Ok(pad) => return pad,

@@ -575,5 +575,63 @@
     ],
     "combos": [],
     "builtIn": true
+  },
+  {
+    "id": "minecraft-java-kbm",
+    "name": "Minecraft Java (KB+M)",
+    "description": "Keyboard & Mouse mode via SendInput — plays vanilla Minecraft Java, Sims 4, and non-controller PC games with zero mods.",
+    "controllerType": "kbm",
+    "layoutKind": "standard",
+    "matchPatterns": ["javaw.exe", "minecraftlauncher", "minecraft java", "sims 4", "ts4_x64"],
+    "features": {
+      "leftStick": true,
+      "rightStick": true,
+      "dpad": true,
+      "triggersAnalog": false,
+      "shoulders": true,
+      "faceButtons": "quad",
+      "systemButtons": true,
+      "stickClicks": true
+    },
+    "buttonLabels": {
+      "south": "SPC",
+      "east": "SHF",
+      "west": "E",
+      "north": "Q",
+      "lb": "PREV",
+      "rb": "NEXT",
+      "lt": "RMB",
+      "rt": "LMB",
+      "back": "TAB",
+      "start": "ESC",
+      "guide": "F3",
+      "ls": "CTRL",
+      "rs": "F5"
+    },
+    "buttonHints": {
+      "south": "Jump",
+      "east": "Sneak",
+      "west": "Inventory",
+      "north": "Drop",
+      "lb": "Hotbar -",
+      "rb": "Hotbar +",
+      "lt": "Use / Place",
+      "rt": "Break / Hit",
+      "back": "Players",
+      "start": "Menu",
+      "guide": "Debug",
+      "ls": "Sprint",
+      "rs": "Camera",
+      "dpad": "Arrows",
+      "leftStick": "WASD Move",
+      "rightStick": "Mouse Look"
+    },
+    "tips": [
+      "LS: WASD · RS: Mouse Look (enable Gyro Aim for smoother look)",
+      "RT: Left Click (Break/Attack) · LT: Right Click (Use/Place)",
+      "Hotbar 1–9 strip appears at top for instant slot switching"
+    ],
+    "combos": [],
+    "builtIn": true
   }
 ]

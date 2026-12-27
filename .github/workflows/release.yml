@@ -77,11 +77,24 @@ jobs:
         working-directory: client/android
         env:
           TAG_NAME: ${{ inputs.tag || github.ref_name }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
           mkdir -p "$GITHUB_WORKSPACE/android-assets"
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/android-assets/Tether-${TAG_NAME}.apk"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tether-release.jks"
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/tether-release.jks"
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/android-assets/Tether-${TAG_NAME}.apk"
+            rm -f "$RUNNER_TEMP/tether-release.jks"
+          else
+            echo "::notice::ANDROID_KEYSTORE_BASE64 not set; building debug-signed APK."
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/android-assets/Tether-${TAG_NAME}.apk"
+          fi
       - uses: actions/upload-artifact@v5
         with:
           name: android-assets

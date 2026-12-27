@@ -42,6 +42,14 @@ fn key_event(vk: u16, key_up: bool) -> INPUT {
     }
 }
 
+pub fn key_down(vk: u16) {
+    send_inputs(&[key_event(vk, false)]);
+}
+
+pub fn key_up(vk: u16) {
+    send_inputs(&[key_event(vk, true)]);
+}
+
 pub fn move_mouse(dx: i32, dy: i32) {
     send_inputs(&[mouse_event(dx.clamp(-400, 400), dy.clamp(-400, 400), 0, MOUSEEVENTF_MOVE)]);
 }
@@ -108,6 +116,17 @@ pub fn trigger_hotkey(name: &str) {
         "vol_mute" => &[0xAD],
         "vol_down" => &[0xAE],
         "vol_up" => &[0xAF],
+        "digit_1" => &[0x31],
+        "digit_2" => &[0x32],
+        "digit_3" => &[0x33],
+        "digit_4" => &[0x34],
+        "digit_5" => &[0x35],
+        "digit_6" => &[0x36],
+        "digit_7" => &[0x37],
+        "digit_8" => &[0x38],
+        "digit_9" => &[0x39],
+        "f3" => &[0x72],
+        "f5" => &[0x74],
         _ => return,
     };
 

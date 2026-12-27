@@ -18,9 +18,9 @@ const buttonNameSchema = z.enum([
   "dpad_right",
 ]);
 
-const controllerTypeSchema = z.enum(["xbox360", "ds4"]);
+const controllerTypeSchema = z.enum(["xbox360", "ds4", "kbm"]);
 const layoutKindSchema = z.enum(["standard", "fighting", "racing", "retro"]);
-const driverKindSchema = z.enum(["vigem", "noop"]);
+const driverKindSchema = z.enum(["vigem", "kbm", "noop"]);
 const hintSourceSchema = z.enum([
   "manual",
   "user_override",
@@ -200,6 +200,7 @@ export const hostStateSchema = z.object({
   deepLink: z.string().optional(),
   roomCode: z.string().optional(),
   pinEnabled: z.boolean().default(false),
+  anticheatWarning: z.string().nullable().optional(),
   driver: z.object({
     kind: driverKindSchema,
     available: z.boolean(),

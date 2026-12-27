@@ -303,4 +303,38 @@ mod tests {
         assert_eq!(super::kbd_splitter::interception::scancode_to_vk(0x11, 0), 0x57); // W
         assert_eq!(super::kbd_splitter::interception::scancode_to_vk(0x48, 0x02), 0x26); // E0 + Up Arrow
     }
+
+    #[test]
+    fn kbm_driver_and_anticheat_guard_work() {
+        use super::domain::{ButtonName, InputSnapshot, StickState};
+        use super::drivers::kbm::snapshot_to_kbm;
+        use super::kbd_splitter::anticheat::detect_anticheat_warning;
+
+        let snap = InputSnapshot {
+            buttons: vec![ButtonName::South, ButtonName::West, ButtonName::Lb],
+            left_stick: StickState { x: 0.8, y: 0.9 },
+            right_stick: StickState { x: 0.0, y: 0.0 },
+            lt: 0.0,
+            rt: 1.0,
+            gyro: None,
+            accel: None,
+            touch: None,
+        };
+        let (desired, lb, rb) = snapshot_to_kbm(&snap, false, false);
+        assert!(desired.keys.contains(&0x57)); // W
+        assert!(desired.keys.contains(&0x44)); // D
+        assert!(desired.keys.contains(&0x20)); // Space
+        assert!(desired.keys.contains(&0x45)); // E
+        assert!(desired.lmb);
+        assert!(!desired.rmb);
+        assert_eq!(desired.wheel_step, 120);
+        assert!(lb && !rb);
+
+        let (repeat, _, _) = snapshot_to_kbm(&snap, true, false);
+        assert_eq!(repeat.wheel_step, 0);
+
+        assert!(detect_anticheat_warning("VALORANT-Win64-Shipping.exe", "VALORANT", false).is_none());
+        assert!(detect_anticheat_warning("FortniteClient-Win64-Shipping.exe", "Fortnite", true).is_some());
+        assert!(detect_anticheat_warning("javaw.exe", "Minecraft 1.21", true).is_none());
+    }
 }

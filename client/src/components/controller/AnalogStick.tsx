@@ -3,13 +3,15 @@ import type { StickState } from "@/types/controller";
 import type { DirectionalHints } from "@/lib/directionalHints";
 import { formatPrefixedCaption, formatStickClickTag } from "@/lib/directionalHints";
 import { triggerHaptic } from "@/lib/haptics";
-import { readStorage } from "@/lib/storage";
 
 interface AnalogStickProps {
   label: string;
   stickCode?: string;
   hint?: string;
   sizeClass?: string;
+  deadzone?: number;
+  curve?: number;
+  floating?: boolean;
   onChange: (state: StickState) => void;
   clickLabel?: string;
   clickHint?: string;
@@ -21,21 +23,17 @@ interface AnalogStickProps {
   onClickPress?: (pressed: boolean) => void;
 }
 
-const DEFAULT_DEADZONE = 0.08;
 const DOUBLE_TAP_MS = 280;
-
-function activeDeadzone(): number {
-  const parsed = Number(readStorage("tether.stick.deadzone") ?? "");
-  return Number.isFinite(parsed) && parsed >= 0.02 && parsed <= 0.25
-    ? parsed
-    : DEFAULT_DEADZONE;
-}
+const MAX_FLOAT_OFFSET_PX = 24;
 
 export function AnalogStick({
   label,
   stickCode,
   hint,
   sizeClass = "h-28 w-28 sm:h-30 sm:w-30",
+  deadzone = 0.08,
+  curve = 1.35,
+  floating = false,
   onChange,
   clickLabel,
   clickHint,
@@ -48,17 +46,16 @@ export function AnalogStick({
 }: AnalogStickProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
+  const originRef = useRef<{ cx: number; cy: number; maxRadius: number } | null>(null);
   const lastTapRef = useRef<number>(0);
   const [knob, setKnob] = useState<StickState>({ x: 0, y: 0 });
+  const [floatShift, setFloatShift] = useState<StickState>({ x: 0, y: 0 });
   const [active, setActive] = useState(false);
 
   const updateFromPointer = (clientX: number, clientY: number) => {
-    const el = baseRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const maxRadius = rect.width * 0.36;
+    const origin = originRef.current;
+    if (!origin) return;
+    const { cx, cy, maxRadius } = origin;
 
     const dx = clientX - cx;
     const dy = clientY - cy;
@@ -71,22 +68,25 @@ export function AnalogStick({
     const mag = Math.hypot(normX, normY);
 
     setKnob({ x: dx * ratio, y: dy * ratio });
-    const deadzone = activeDeadzone();
     if (mag < deadzone) {
       onChange({ x: 0, y: 0 });
       return;
     }
-    const scaled = Math.min(1, (mag - deadzone) / (1 - deadzone));
+    const linear = Math.min(1, (mag - deadzone) / (1 - deadzone));
+    // Exponent > 1 smooths micro-aim near center while preserving full turn speed at rim.
+    const curved = Math.pow(linear, Math.max(1, curve));
     onChange({
-      x: (normX / mag) * scaled,
-      y: (normY / mag) * scaled,
+      x: (normX / mag) * curved,
+      y: (normY / mag) * curved,
     });
   };
 
   const reset = () => {
     pointerIdRef.current = null;
+    originRef.current = null;
     setActive(false);
     setKnob({ x: 0, y: 0 });
+    setFloatShift({ x: 0, y: 0 });
     onChange({ x: 0, y: 0 });
   };
 
@@ -170,12 +170,27 @@ export function AnalogStick({
           ref={baseRef}
           role="application"
           aria-label={hint ? `${stickCode ?? label} stick — ${hint}` : `${stickCode ?? label} stick`}
+          style={{ transform: `translate(${floatShift.x}px, ${floatShift.y}px)` }}
           onPointerDown={(e) => {
             if (pointerIdRef.current !== null) return;
             pointerIdRef.current = e.pointerId;
             e.currentTarget.setPointerCapture(e.pointerId);
             setActive(true);
             triggerHaptic(6);
+
+            const rect = e.currentTarget.getBoundingClientRect();
+            const baseCx = rect.left + rect.width / 2;
+            const baseCy = rect.top + rect.height / 2;
+            const maxRadius = rect.width * 0.36;
+
+            let shiftX = 0;
+            let shiftY = 0;
+            if (floating) {
+              shiftX = Math.max(-MAX_FLOAT_OFFSET_PX, Math.min(MAX_FLOAT_OFFSET_PX, e.clientX - baseCx));
+              shiftY = Math.max(-MAX_FLOAT_OFFSET_PX, Math.min(MAX_FLOAT_OFFSET_PX, e.clientY - baseCy));
+              setFloatShift({ x: shiftX, y: shiftY });
+            }
+            originRef.current = { cx: baseCx + shiftX, cy: baseCy + shiftY, maxRadius };
 
             // Double-tap on stick triggers L3/R3 without moving thumbs off the stick.
             const now = performance.now();
@@ -200,7 +215,7 @@ export function AnalogStick({
             }
           }}
           onPointerCancel={reset}
-          className={`pad-surface relative flex shrink-0 items-center justify-center rounded-full border border-(--border-strong) bg-(--bg-well) ${sizeClass}`}
+          className={`pad-surface relative flex shrink-0 items-center justify-center rounded-full border border-(--border-strong) bg-(--bg-well) transition-transform duration-75 ${sizeClass}`}
         >
           <div
             aria-hidden="true"

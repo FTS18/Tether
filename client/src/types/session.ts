@@ -74,6 +74,7 @@ export interface HostStateSnapshot {
   deepLink?: string;
   roomCode?: string;
   pinEnabled: boolean;
+  anticheatWarning?: string | null;
   driver: DriverStatus;
   stream: StreamStatus;
   audio: AudioStatus;

@@ -28,6 +28,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/stream/config", post(update_stream_config))
         .route("/api/stream/mjpeg", get(stream_mjpeg))
         .route("/api/audio/status", get(get_audio_status))
+        .route("/api/kbm/hotkey", post(fire_kbm_hotkey))
         .route("/ws/stream", get(ws_stream))
         .route("/ws/audio", get(ws_audio))
         .route("/ws/input", get(ws_input))
@@ -35,6 +36,16 @@ pub fn router() -> Router<Arc<AppState>> {
 
 async fn get_stream_status(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     Json(state.stream_manager.status().await)
+}
+
+#[derive(Deserialize)]
+struct KbmHotkeyReq {
+    key: String,
+}
+
+async fn fire_kbm_hotkey(Json(body): Json<KbmHotkeyReq>) -> impl IntoResponse {
+    trigger_hotkey(&body.key);
+    Json(json!({ "ok": true }))
 }
 
 async fn get_audio_status(State(state): State<Arc<AppState>>) -> impl IntoResponse {

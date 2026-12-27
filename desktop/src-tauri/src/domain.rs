@@ -21,6 +21,7 @@ pub fn default_slot_color(slot: u8) -> String {
 pub enum ControllerType {
     Xbox360,
     Ds4,
+    Kbm,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +45,7 @@ pub enum SlotStatus {
 #[serde(rename_all = "lowercase")]
 pub enum DriverKind {
     Vigem,
+    Kbm,
     Noop,
 }
 

@@ -41,7 +41,11 @@ export function ActiveGameBar({ active, profiles, onError }: ActiveGameBarProps)
               {active.autoMode ? "Auto" : "Manual"}
             </Badge>
             <Badge tone="neutral">
-              {active.controllerType === "xbox360" ? "Xbox 360" : "DualShock 4"}
+              {active.controllerType === "xbox360"
+                ? "Xbox 360"
+                : active.controllerType === "ds4"
+                  ? "DualShock 4"
+                  : "KB + Mouse"}
             </Badge>
           </div>
           <p className="truncate text-(length:--text-xs) text-(--text-secondary)">

@@ -377,6 +377,12 @@ impl AppState {
             .read()
             .map(|s| !s.join_pin.is_empty())
             .unwrap_or(false);
+        let active = self.active_resolved();
+        let anticheat_warning = crate::kbd_splitter::anticheat::detect_anticheat_warning(
+            &active.process_name,
+            &active.window_title,
+            self.kbd_splitter.blocking_installed(),
+        );
         json!({
             "type": "host_state",
             "version": env!("CARGO_PKG_VERSION"),
@@ -388,10 +394,11 @@ impl AppState {
             "deepLink": self.pair_deep_link(),
             "roomCode": self.room_code(),
             "pinEnabled": pin_enabled,
+            "anticheatWarning": anticheat_warning,
             "driver": self.driver_factory.status(),
             "stream": self.stream_manager.status().await,
             "audio": self.audio_manager.status(),
-            "activeProfile": self.active_resolved(),
+            "activeProfile": active,
             "slots": self.slot_manager.snapshots(),
             "profiles": self.profile_store.list_profiles(),
             "bindings": self.profile_store.list_bindings(),

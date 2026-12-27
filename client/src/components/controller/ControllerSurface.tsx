@@ -8,6 +8,7 @@ import { DPad } from "@/components/controller/DPad";
 import { DraggableZone } from "@/components/controller/DraggableZone";
 import { Ds4Touchpad } from "@/components/controller/Ds4Touchpad";
 import { MacroStrip } from "@/components/controller/MacroStrip";
+import { MinecraftHotbarStrip } from "@/components/controller/MinecraftHotbarStrip";
 import { SystemButtons } from "@/components/controller/SystemButtons";
 import { TriggerCluster } from "@/components/controller/TriggerCluster";
 import { parseDirectionalHints } from "@/lib/directionalHints";
@@ -21,6 +22,10 @@ interface ControllerSurfaceProps {
   combos: MacroCombo[];
   showHints: boolean;
   showMacros: boolean;
+  floatingStick: boolean;
+  slidePress: boolean;
+  stickDeadzone: number;
+  stickCurve: number;
   opacity: number;
   layout: LayoutMap;
   editingLayout: boolean;
@@ -85,6 +90,9 @@ export function ControllerSurface(props: ControllerSurfaceProps) {
           stickCode={isLeft ? "LS" : "RS"}
           hint={showHints ? (isLeft ? hints.leftStick : hints.rightStick) : undefined}
           sizeClass={stickSize}
+          deadzone={props.stickDeadzone}
+          curve={props.stickCurve}
+          floating={isLeft && props.floatingStick}
           clickSide={side}
           directionalHints={isLeft ? null : rightStickDirs}
           reserveRingLabels={reserveRingLabels}
@@ -231,6 +239,9 @@ export function ControllerSurface(props: ControllerSurfaceProps) {
         {profile.features.systemButtons ? (
           <div className="flex flex-col items-center gap-2 sm:pt-1">
             <SystemButtons labels={profile.buttonLabels} onButton={props.onButton} />
+            {controllerType === "kbm" && !editingLayout ? (
+              <MinecraftHotbarStrip />
+            ) : null}
             {controllerType === "ds4" && props.onTouch && !editingLayout ? (
               <Ds4Touchpad onTouch={props.onTouch} />
             ) : null}
@@ -287,6 +298,7 @@ export function ControllerSurface(props: ControllerSurfaceProps) {
               showHints={showHints}
               features={profile.features}
               enlarged={isFighting || isRetro}
+              slidePress={props.slidePress}
               livePrompts={livePrompts}
               relabelMode={relabelMode}
               onRelabel={onRelabel}
@@ -328,6 +340,7 @@ export function ControllerSurface(props: ControllerSurfaceProps) {
               showHints={showHints}
               features={profile.features}
               enlarged={isFighting || isRetro}
+              slidePress={props.slidePress}
               livePrompts={livePrompts}
               relabelMode={relabelMode}
               onRelabel={onRelabel}

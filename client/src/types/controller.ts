@@ -1,7 +1,7 @@
-export type ControllerType = "xbox360" | "ds4";
+export type ControllerType = "xbox360" | "ds4" | "kbm";
 export type LayoutKind = "standard" | "fighting" | "racing" | "retro";
 export type SlotStatus = "empty" | "connected" | "reconnecting";
-export type DriverKind = "vigem" | "noop";
+export type DriverKind = "vigem" | "kbm" | "noop";
 
 export type ButtonName =
   | "south"

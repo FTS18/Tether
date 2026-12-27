@@ -219,5 +219,6 @@ pub fn create_vigem_pad(
                 }
             }
         }
+        ControllerType::Kbm => Ok(Box::new(crate::drivers::kbm::KbmDriver::new())),
     }
 }

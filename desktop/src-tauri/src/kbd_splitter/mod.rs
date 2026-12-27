@@ -1,3 +1,4 @@
+pub mod anticheat;
 pub mod devices;
 pub mod interception;
 pub mod keymap;
@@ -94,6 +95,10 @@ impl KeyboardSplitterManager {
         mgr
     }
 
+    pub fn blocking_installed(&self) -> bool {
+        self.blocking_available || self.blocking_active.load(Ordering::Relaxed)
+    }
+
     pub fn start_listener(self: &Arc<Self>) {
         if self.started.swap(true, Ordering::SeqCst) {
             return;
@@ -173,10 +178,10 @@ impl KeyboardSplitterManager {
         }
 
         let client_id = format!("kbd-{}", dev.raw_handle);
-        let profile_id = if controller_type == ControllerType::Ds4 {
-            "ds4-standard"
-        } else {
-            "xbox-standard"
+        let profile_id = match controller_type {
+            ControllerType::Ds4 => "ds4-standard",
+            ControllerType::Kbm => "minecraft-java-kbm",
+            ControllerType::Xbox360 => "xbox-standard",
         };
         let claimed = self.slots.claim_slot(
             &client_id,

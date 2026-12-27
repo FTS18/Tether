@@ -13,6 +13,7 @@ import { useControllerPrefs } from "@/hooks/useControllerPrefs";
 import { useControllerSession } from "@/hooks/useControllerSession";
 import { useFullscreen } from "@/hooks/useFullscreen";
 import { useGyroSteering } from "@/hooks/useGyroSteering";
+import type { GyroAimMode } from "@/hooks/useGyroSteering";
 import { useInputPump } from "@/hooks/useInputPump";
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
 import { useLayoutEditor } from "@/hooks/useLayoutEditor";
@@ -58,7 +59,6 @@ export function ControllerView({ onOpenHost, onPairedHost }: ControllerViewProps
   const [streamQuality, setStreamQualityState] =
     useState<StreamQualityPreset>("720p30");
   const [overlayOpacity, setOverlayOpacity] = useState(0.75);
-  const [gyroEnabled, setGyroEnabled] = useState(false);
 
   const session = useControllerSession(prefs.rumbleEnabled);
   const hasProfile = Boolean(session.profile);
@@ -71,15 +71,14 @@ export function ControllerView({ onOpenHost, onPairedHost }: ControllerViewProps
   const stream = useStreamPlayer(streamEnabled, streamTransport);
   const audio = useAudioStream(prefs.audioEnabled);
   const editor = useLayoutEditor(session.profile?.id ?? "default");
-  const isRacing = session.profile?.layoutKind === "racing";
   const isDs4 = session.controllerType === "ds4";
-  const gyro = useGyroSteering(
-    gyroEnabled && (isRacing || isDs4),
-    (state) => {
-      if (isRacing) pump.setStick("left", state);
-    },
-    isDs4 ? pump.setMotion : undefined,
-  );
+  const gyro = useGyroSteering({
+    mode: prefs.gyroMode,
+    sensitivity: prefs.gyroSensitivity,
+    onSteer: (state) => pump.setStick("left", state),
+    onAimStick: (state) => pump.setStick("right", state),
+    onMotion: isDs4 ? pump.setMotion : undefined,
+  });
 
   useWakeLock(session.connection.kind === "active" || streamEnabled);
 
@@ -88,12 +87,12 @@ export function ControllerView({ onOpenHost, onPairedHost }: ControllerViewProps
     void setStreamQuality(preset).catch(() => undefined);
   };
 
-  const handleToggleGyro = async () => {
-    if (gyroEnabled) {
-      setGyroEnabled(false);
+  const handleChangeGyroMode = async (mode: GyroAimMode) => {
+    if (mode === "off") {
+      prefs.setGyroMode("off");
       return;
     }
-    if (await gyro.requestPermission()) setGyroEnabled(true);
+    if (await gyro.requestPermission()) prefs.setGyroMode(mode);
   };
 
   const handleLookupOnline = () => {
@@ -237,7 +236,12 @@ export function ControllerView({ onOpenHost, onPairedHost }: ControllerViewProps
         streamTransport={streamTransport}
         streamQuality={streamQuality}
         overlayOpacity={overlayOpacity}
-        gyroEnabled={gyroEnabled}
+        floatingStick={prefs.floatingStick}
+        slidePress={prefs.slidePress}
+        stickDeadzone={prefs.stickDeadzone}
+        stickCurve={prefs.stickCurve}
+        gyroMode={prefs.gyroMode}
+        gyroSensitivity={prefs.gyroSensitivity}
         gyroError={gyro.error}
         onOpenLegend={() => {
           setDrawerOpen(false);
@@ -293,7 +297,12 @@ export function ControllerView({ onOpenHost, onPairedHost }: ControllerViewProps
         onChangeStreamTransport={setStreamTransport}
         onChangeStreamQuality={handleQualityChange}
         onChangeOverlayOpacity={setOverlayOpacity}
-        onToggleGyro={() => void handleToggleGyro()}
+        onToggleFloatingStick={prefs.toggleFloatingStick}
+        onToggleSlidePress={prefs.toggleSlidePress}
+        onChangeStickDeadzone={prefs.setStickDeadzone}
+        onChangeStickCurve={prefs.setStickCurve}
+        onChangeGyroMode={(mode) => void handleChangeGyroMode(mode)}
+        onChangeGyroSensitivity={prefs.setGyroSensitivity}
       />
 
       <ControllerSurface
@@ -305,6 +314,10 @@ export function ControllerView({ onOpenHost, onPairedHost }: ControllerViewProps
         combos={session.combos}
         showHints={prefs.showHints}
         showMacros={prefs.showMacros}
+        floatingStick={prefs.floatingStick}
+        slidePress={prefs.slidePress}
+        stickDeadzone={prefs.stickDeadzone}
+        stickCurve={prefs.stickCurve}
         opacity={streamEnabled ? overlayOpacity : 1}
         layout={editor.layout}
         editingLayout={editor.editing}

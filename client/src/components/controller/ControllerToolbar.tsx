@@ -21,6 +21,7 @@ import type {
 import { ControllerSettingsDrawer } from "@/components/controller/ControllerSettingsDrawer";
 import type { PromptTheme } from "@/components/controller/PromptGlyphPack";
 import type { ColorScheme } from "@/hooks/useControllerPrefs";
+import type { GyroAimMode } from "@/hooks/useGyroSteering";
 import { StatusDot } from "@/components/ui/StatusDot";
 
 interface ControllerToolbarProps {
@@ -55,7 +56,12 @@ interface ControllerToolbarProps {
   streamTransport: StreamTransport | "auto";
   streamQuality: StreamQualityPreset;
   overlayOpacity: number;
-  gyroEnabled: boolean;
+  floatingStick: boolean;
+  slidePress: boolean;
+  stickDeadzone: number;
+  stickCurve: number;
+  gyroMode: GyroAimMode;
+  gyroSensitivity: number;
   gyroError: string | null;
   onOpenLegend: () => void;
   onOpenScan: () => void;
@@ -87,7 +93,12 @@ interface ControllerToolbarProps {
   onChangeStreamTransport: (transport: StreamTransport | "auto") => void;
   onChangeStreamQuality: (preset: StreamQualityPreset) => void;
   onChangeOverlayOpacity: (opacity: number) => void;
-  onToggleGyro: () => void;
+  onToggleFloatingStick: () => void;
+  onToggleSlidePress: () => void;
+  onChangeStickDeadzone: (value: number) => void;
+  onChangeStickCurve: (value: number) => void;
+  onChangeGyroMode: (mode: GyroAimMode) => void;
+  onChangeGyroSensitivity: (value: number) => void;
 }
 
 export function ControllerToolbar(props: ControllerToolbarProps) {
@@ -216,7 +227,12 @@ export function ControllerToolbar(props: ControllerToolbarProps) {
           streamTransport={props.streamTransport}
           streamQuality={props.streamQuality}
           overlayOpacity={props.overlayOpacity}
-          gyroEnabled={props.gyroEnabled}
+          floatingStick={props.floatingStick}
+          slidePress={props.slidePress}
+          stickDeadzone={props.stickDeadzone}
+          stickCurve={props.stickCurve}
+          gyroMode={props.gyroMode}
+          gyroSensitivity={props.gyroSensitivity}
           gyroError={props.gyroError}
           onClose={props.onToggleDrawer}
           onChangePreferences={props.onChangePreferences}
@@ -242,7 +258,12 @@ export function ControllerToolbar(props: ControllerToolbarProps) {
           onChangeStreamTransport={props.onChangeStreamTransport}
           onChangeStreamQuality={props.onChangeStreamQuality}
           onChangeOverlayOpacity={props.onChangeOverlayOpacity}
-          onToggleGyro={props.onToggleGyro}
+          onToggleFloatingStick={props.onToggleFloatingStick}
+          onToggleSlidePress={props.onToggleSlidePress}
+          onChangeStickDeadzone={props.onChangeStickDeadzone}
+          onChangeStickCurve={props.onChangeStickCurve}
+          onChangeGyroMode={props.onChangeGyroMode}
+          onChangeGyroSensitivity={props.onChangeGyroSensitivity}
         />
       ) : null}
     </>
