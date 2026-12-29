@@ -497,6 +497,14 @@ impl AppState {
             }
         });
 
+        let kbd_notify_self = Arc::clone(self);
+        let kbd_rt = tokio::runtime::Handle::current();
+        self.kbd_splitter.set_change_notifier(Some(Arc::new(move || {
+            let st = Arc::clone(&kbd_notify_self);
+            kbd_rt.spawn(async move {
+                st.notify_state_change(false).await;
+            });
+        })));
         self.kbd_splitter.start_listener();
         spawn_discovery_service(Arc::clone(self), self.stop_tx.subscribe());
 

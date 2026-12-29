@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +16,12 @@ const INTERCEPTION_KEY_UP: u16 = 0x01;
 const INTERCEPTION_KEY_E0: u16 = 0x02;
 // sizeof(InterceptionMouseStroke) is 20 bytes; interception_receive/send read full stroke slots.
 const STROKE_BYTES: usize = 20;
+
+static HWID_CACHE_GEN: AtomicU64 = AtomicU64::new(1);
+
+pub fn invalidate_hwid_cache() {
+    HWID_CACHE_GEN.fetch_add(1, Ordering::Relaxed);
+}
 
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
@@ -145,56 +151,65 @@ fn strip_rev_tokens(segment: &str) -> String {
 
 pub fn normalize_hwid_token(raw: &str) -> String {
     let lower = raw.to_lowercase();
-    let trimmed = lower
+    lower
         .trim_start_matches(r"\\?\")
         .split("#{")
         .next()
         .unwrap_or(&lower)
-        .replace('#', "\\");
-    trimmed
+        .replace('#', "\\")
 }
 
-fn canonical_hwid_key(raw: &str) -> String {
+fn canonical_parts(raw: &str) -> (String, String, String) {
     let norm = normalize_hwid_token(raw);
     let mut parts = norm.split('\\');
-    let bus = parts.next().unwrap_or("");
-    let dev = parts.next().unwrap_or("");
-    if bus.is_empty() || dev.is_empty() {
-        return norm;
-    }
-    format!("{bus}\\{}", strip_rev_tokens(dev))
+    let bus = parts.next().unwrap_or("").to_string();
+    let dev = strip_rev_tokens(parts.next().unwrap_or(""));
+    let inst = parts.next().unwrap_or("").to_string();
+    (bus, dev, inst)
 }
 
-/// Matches a Raw Input device path against an Interception hardware ID (which may be a
-/// null-separated multi-string containing `&REV_xxxx` tokens in its entries).
-pub fn hwid_matches_device(raw_input_id: &str, interception_hwid: &str) -> bool {
+/// Scores how specifically a Raw Input device path matches an Interception multi-string HWID.
+/// Distinct instance IDs for identical VID/PID USB keyboards score 0 so they never collide.
+pub fn hwid_match_score(raw_input_id: &str, interception_hwid: &str) -> u8 {
     let raw_norm = normalize_hwid_token(raw_input_id);
-    let raw_key = canonical_hwid_key(raw_input_id);
     if raw_norm.is_empty() {
-        return false;
+        return 0;
     }
+    let (raw_bus, raw_dev, raw_inst) = canonical_parts(raw_input_id);
+    let mut best = 0u8;
+
     for entry in interception_hwid.split('\0').map(str::trim).filter(|s| !s.is_empty()) {
         let ent_norm = normalize_hwid_token(entry);
-        let ent_key = canonical_hwid_key(entry);
-        if raw_norm == ent_norm
-            || raw_norm.starts_with(&ent_norm)
-            || ent_norm.starts_with(&raw_norm)
-        {
-            return true;
+        let (ent_bus, ent_dev, ent_inst) = canonical_parts(entry);
+
+        if raw_norm == ent_norm {
+            return 100;
         }
-        if !raw_key.is_empty() && raw_key == ent_key {
-            return true;
+        // Two keyboards sharing bus\dev with different explicit instance segments are distinct.
+        if !raw_inst.is_empty() && !ent_inst.is_empty() && raw_inst != ent_inst {
+            continue;
         }
-        let seg_a = raw_key.split('\\').nth(1).unwrap_or("");
-        let seg_b = ent_key.split('\\').nth(1).unwrap_or("");
-        if !seg_a.is_empty() && seg_a.contains("vid_") && seg_a == seg_b {
-            return true;
+        if raw_bus == ent_bus && raw_dev == ent_dev && !raw_dev.is_empty() {
+            if !raw_inst.is_empty() && raw_inst == ent_inst {
+                best = best.max(95);
+            } else {
+                best = best.max(60);
+            }
+            continue;
         }
-        if !seg_a.is_empty() && seg_a == seg_b && seg_a.len() >= 6 {
-            return true;
+        if !raw_dev.is_empty() && raw_dev.contains("vid_") && raw_dev == ent_dev {
+            best = best.max(40);
+            continue;
+        }
+        if !raw_dev.is_empty() && raw_dev == ent_dev && raw_dev.len() >= 6 {
+            best = best.max(35);
         }
     }
-    false
+    best
+}
+
+pub fn hwid_matches_device(raw_input_id: &str, interception_hwid: &str) -> bool {
+    hwid_match_score(raw_input_id, interception_hwid) > 0
 }
 
 pub fn scancode_to_vk(code: u16, state: u16) -> u16 {
@@ -222,7 +237,7 @@ pub fn try_spawn_interception_loop(
         return false;
     }
     let ctx_addr = ctx as usize;
-    info!("Interception kernel filter active — mapped keyboards will block raw OS keys");
+    info!("Interception kernel filter active — mapped game keys will block raw OS events");
 
     std::thread::Builder::new()
         .name("tether-interception".into())
@@ -232,6 +247,7 @@ pub fn try_spawn_interception_loop(
                 (api.set_filter)(ctx, api.is_keyboard, INTERCEPTION_FILTER_KEY_ALL);
             }
             let mut hwid_cache: HashMap<i32, String> = HashMap::new();
+            let mut last_gen = HWID_CACHE_GEN.load(Ordering::Relaxed);
             let mut stroke = [0u8; STROKE_BYTES];
 
             while !stop.load(Ordering::Relaxed) {
@@ -249,6 +265,12 @@ pub fn try_spawn_interception_loop(
                     continue;
                 }
 
+                let cur_gen = HWID_CACHE_GEN.load(Ordering::Relaxed);
+                if cur_gen != last_gen {
+                    hwid_cache.clear();
+                    last_gen = cur_gen;
+                }
+
                 let hwid = hwid_cache
                     .entry(device)
                     .or_insert_with(|| {
@@ -262,7 +284,7 @@ pub fn try_spawn_interception_loop(
                 let vk = scancode_to_vk(ks.code, ks.state);
 
                 let swallowed = if vk != 0 && vk != 0xFF {
-                    mgr.handle_interception_key(&hwid, vk, down)
+                    mgr.handle_interception_key(device, &hwid, vk, down)
                 } else {
                     false
                 };

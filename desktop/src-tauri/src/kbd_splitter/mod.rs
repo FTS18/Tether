@@ -24,11 +24,15 @@ use winapi::um::winuser::{
 
 use crate::domain::ControllerType;
 use crate::kbd_splitter::devices::{enumerate_keyboards, is_interception_available, KeyboardDeviceInfo};
-use crate::kbd_splitter::interception::{hwid_matches_device, try_spawn_interception_loop};
-use crate::kbd_splitter::keymap::KeyboardState;
+use crate::kbd_splitter::interception::{
+    hwid_match_score, invalidate_hwid_cache, try_spawn_interception_loop,
+};
+use crate::kbd_splitter::keymap::{is_mapped_game_vk, KeyboardState};
 use crate::slots::SlotManager;
 
 pub const PANIC_HOTKEY_LABEL: &str = "Ctrl+Alt+Shift+K";
+
+pub type SplitterChangeCallback = Arc<dyn Fn() + Send + Sync + 'static>;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,6 +43,9 @@ pub struct KeyboardAssignment {
     pub controller_type: ControllerType,
     pub client_id: String,
     pub seq: i64,
+    pub interception_matched: bool,
+    #[serde(skip_serializing)]
+    pub interception_device_id: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -60,12 +67,15 @@ struct SplitterInner {
     devices: Vec<KeyboardDeviceInfo>,
     assignments: HashMap<usize, KeyboardAssignment>,
     states: HashMap<usize, KeyboardState>,
-    global_keys: KeyboardState,
+    // Track per-device modifiers so Ctrl on KBD #1 + K on KBD #2 never fires panic unlock.
+    interception_mods: HashMap<i32, KeyboardState>,
+    raw_mods: HashMap<usize, KeyboardState>,
 }
 
 pub struct KeyboardSplitterManager {
     inner: RwLock<SplitterInner>,
     slots: Arc<SlotManager>,
+    on_change: RwLock<Option<SplitterChangeCallback>>,
     started: AtomicBool,
     stop_flag: Arc<AtomicBool>,
     blocking_available: bool,
@@ -83,9 +93,11 @@ impl KeyboardSplitterManager {
                 devices: enumerate_keyboards(),
                 assignments: HashMap::new(),
                 states: HashMap::new(),
-                global_keys: KeyboardState::default(),
+                interception_mods: HashMap::new(),
+                raw_mods: HashMap::new(),
             }),
             slots,
+            on_change: RwLock::new(None),
             started: AtomicBool::new(false),
             stop_flag: Arc::new(AtomicBool::new(false)),
             blocking_available: is_interception_available(),
@@ -93,6 +105,20 @@ impl KeyboardSplitterManager {
         });
         let _ = GLOBAL_MGR.set(Arc::clone(&mgr));
         mgr
+    }
+
+    pub fn set_change_notifier(&self, cb: Option<SplitterChangeCallback>) {
+        if let Ok(mut guard) = self.on_change.write() {
+            *guard = cb;
+        }
+    }
+
+    fn emit_change(&self) {
+        if let Ok(guard) = self.on_change.read() {
+            if let Some(cb) = guard.as_ref() {
+                cb();
+            }
+        }
     }
 
     pub fn blocking_installed(&self) -> bool {
@@ -117,6 +143,8 @@ impl KeyboardSplitterManager {
         let active = self.blocking_active.load(Ordering::Relaxed);
         if let Ok(mut g) = self.inner.write() {
             g.devices = devices.clone();
+            let mut assignments: Vec<KeyboardAssignment> = g.assignments.values().cloned().collect();
+            assignments.sort_by_key(|a| a.slot);
             return SplitterStatus {
                 mode: if active {
                     "interception_blocking".to_string()
@@ -129,7 +157,7 @@ impl KeyboardSplitterManager {
                 identify_armed: g.identify_armed,
                 last_identified_id: g.last_identified_id.clone(),
                 devices,
-                assignments: g.assignments.values().cloned().collect(),
+                assignments,
             };
         }
         SplitterStatus {
@@ -145,6 +173,7 @@ impl KeyboardSplitterManager {
     }
 
     pub fn arm_identify(&self) {
+        invalidate_hwid_cache();
         if let Ok(mut g) = self.inner.write() {
             g.devices = enumerate_keyboards();
             g.identify_armed = true;
@@ -158,12 +187,25 @@ impl KeyboardSplitterManager {
         slot: u8,
         controller_type: ControllerType,
     ) -> Result<KeyboardAssignment, String> {
+        invalidate_hwid_cache();
         let devices = enumerate_keyboards();
         let dev = devices
             .iter()
             .find(|d| d.id == device_id)
             .cloned()
             .ok_or_else(|| "Keyboard device not found. Click Refresh and try again.".to_string())?;
+
+        // Re-assigning the same keyboard to the same slot & type keeps its ViGEm pad alive.
+        if let Ok(mut g) = self.inner.write() {
+            g.last_identified_id = None;
+            g.identify_armed = false;
+            if let Some(existing) = g.assignments.get(&dev.raw_handle).cloned() {
+                if existing.slot == slot && existing.controller_type == controller_type {
+                    g.devices = devices;
+                    return Ok(existing);
+                }
+            }
+        }
 
         // Evict any prior assignment on this keyboard handle OR already occupying the target slot.
         self.unassign_handle(dev.raw_handle);
@@ -199,11 +241,15 @@ impl KeyboardSplitterManager {
             controller_type,
             client_id,
             seq: 0,
+            interception_matched: false,
+            interception_device_id: None,
         };
         if let Ok(mut g) = self.inner.write() {
             g.devices = devices;
             g.states.insert(dev.raw_handle, KeyboardState::default());
             g.assignments.insert(dev.raw_handle, assignment.clone());
+            g.last_identified_id = None;
+            g.identify_armed = false;
         }
         info!("Keyboard '{}' mapped to slot P{}", dev.name, claimed.slot);
         Ok(assignment)
@@ -262,7 +308,14 @@ impl KeyboardSplitterManager {
     fn unassign_handle(&self, handle: usize) {
         let removed = self.inner.write().ok().and_then(|mut g| {
             g.states.remove(&handle);
-            g.assignments.remove(&handle)
+            g.raw_mods.remove(&handle);
+            let item = g.assignments.remove(&handle);
+            if let Some(ref a) = item {
+                if let Some(dev_id) = a.interception_device_id {
+                    g.interception_mods.remove(&dev_id);
+                }
+            }
+            item
         });
         if let Some(a) = removed {
             let _ = self.slots.release_slot(a.slot);
@@ -273,8 +326,10 @@ impl KeyboardSplitterManager {
         self.stop_flag.store(false, Ordering::Relaxed);
         let released: Vec<u8> = if let Ok(mut g) = self.inner.write() {
             g.identify_armed = false;
+            g.last_identified_id = None;
             g.states.clear();
-            g.global_keys.clear();
+            g.interception_mods.clear();
+            g.raw_mods.clear();
             g.assignments.drain().map(|(_, a)| a.slot).collect()
         } else {
             Vec::new()
@@ -283,6 +338,7 @@ impl KeyboardSplitterManager {
             let _ = self.slots.release_slot(slot);
         }
         warn!("Keyboard splitter released all mapped keyboards");
+        self.emit_change();
     }
 
     pub fn shutdown(&self) {
@@ -291,11 +347,12 @@ impl KeyboardSplitterManager {
     }
 
     /// Processes a stroke from the optional Interception kernel loop.
-    /// Returns `true` when the stroke belongs to a mapped keyboard and should be blocked from OS.
-    pub fn handle_interception_key(&self, hwid: &str, vk: u16, down: bool) -> bool {
+    /// Returns `true` only when the key belongs to a mapped keyboard AND is a mapped game key.
+    pub fn handle_interception_key(&self, interception_dev: i32, hwid: &str, vk: u16, down: bool) -> bool {
         let panic = if let Ok(mut g) = self.inner.write() {
-            g.global_keys.set_key(vk, down);
-            g.global_keys.is_panic_combo()
+            let ks = g.interception_mods.entry(interception_dev).or_default();
+            ks.set_key(vk, down);
+            ks.is_panic_combo()
         } else {
             false
         };
@@ -304,16 +361,61 @@ impl KeyboardSplitterManager {
             return false;
         }
 
-        let matched_handle = self.inner.read().ok().and_then(|g| {
-            g.assignments
+        if down {
+            if let Ok(mut g) = self.inner.write() {
+                if g.identify_armed {
+                    let best = g
+                        .devices
+                        .iter()
+                        .map(|d| (d, hwid_match_score(&d.id, hwid)))
+                        .filter(|(_, score)| *score > 0)
+                        .max_by_key(|(_, score)| *score)
+                        .map(|(d, _)| d.id.clone());
+                    if let Some(id) = best {
+                        g.last_identified_id = Some(id);
+                        g.identify_armed = false;
+                    }
+                }
+            }
+        }
+
+        let matched_handle = if let Ok(mut g) = self.inner.write() {
+            // Prefer an exact bound Interception device ID; otherwise pick the highest-scoring HWID.
+            let direct = g
+                .assignments
                 .iter()
-                .find(|(_, a)| hwid_matches_device(&a.device_id, hwid))
-                .map(|(h, _)| *h)
-        });
+                .find(|(_, a)| a.interception_device_id == Some(interception_dev))
+                .map(|(h, _)| *h);
+            if let Some(h) = direct {
+                Some(h)
+            } else {
+                let best = g
+                    .assignments
+                    .iter()
+                    .filter(|(_, a)| a.interception_device_id.is_none())
+                    .map(|(h, a)| (*h, hwid_match_score(&a.device_id, hwid)))
+                    .filter(|(_, score)| *score > 0)
+                    .max_by_key(|(_, score)| *score)
+                    .map(|(h, _)| h);
+                if let Some(h) = best {
+                    if let Some(a) = g.assignments.get_mut(&h) {
+                        a.interception_device_id = Some(interception_dev);
+                        a.interception_matched = true;
+                    }
+                }
+                best
+            }
+        } else {
+            None
+        };
+
         let Some(handle) = matched_handle else {
             return false;
         };
 
+        if !is_mapped_game_vk(vk) {
+            return false;
+        }
         self.emit_for_handle(handle, vk, down);
         true
     }
@@ -323,8 +425,9 @@ impl KeyboardSplitterManager {
             return;
         }
         let panic = if let Ok(mut g) = self.inner.write() {
-            g.global_keys.set_key(vk, down);
-            g.global_keys.is_panic_combo()
+            let ks = g.raw_mods.entry(handle).or_default();
+            ks.set_key(vk, down);
+            ks.is_panic_combo()
         } else {
             false
         };
@@ -348,8 +451,11 @@ impl KeyboardSplitterManager {
             }
         }
 
-        // When Interception blocking is active, input emission happens there to avoid duplicate seq.
+        // When Interception blocking is active, emission happens in the kernel loop to avoid double seq.
         if self.blocking_active.load(Ordering::Relaxed) {
+            return;
+        }
+        if !is_mapped_game_vk(vk) {
             return;
         }
         self.emit_for_handle(handle, vk, down);

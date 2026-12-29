@@ -295,7 +295,8 @@ mod tests {
         use super::kbd_splitter::interception::hwid_matches_device;
         let raw = r"\\?\HID#VID_1A2C&PID_6004&MI_00#8&43596ab&0&0000#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}";
         assert!(hwid_matches_device(raw, r"HID\VID_1A2C&PID_6004&MI_00"));
-        assert!(hwid_matches_device(raw, r"HID\VID_1A2C&PID_6004&MI_00\other"));
+        assert!(!hwid_matches_device(raw, r"HID\VID_1A2C&PID_6004&MI_00\other"));
+        assert!(hwid_matches_device(raw, r"HID\VID_1A2C&PID_6004&MI_00\8&43596ab&0&0000"));
         assert!(hwid_matches_device(raw, "HID\\VID_1A2C&PID_6004&REV_0110&MI_00\0HID\\VID_1A2C&PID_6004&MI_00\0"));
         assert!(hwid_matches_device(raw, r"HID\VID_1A2C&PID_6004&REV_0110&MI_00"));
         assert!(hwid_matches_device(r"\\?\ACPI#FUJ7401#4&20cc726&0#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}", "ACPI\\VEN_FUJ&DEV_7401\0ACPI\\FUJ7401\0"));
@@ -336,5 +337,55 @@ mod tests {
         assert!(detect_anticheat_warning("VALORANT-Win64-Shipping.exe", "VALORANT", false).is_none());
         assert!(detect_anticheat_warning("FortniteClient-Win64-Shipping.exe", "Fortnite", true).is_some());
         assert!(detect_anticheat_warning("javaw.exe", "Minecraft 1.21", true).is_none());
+    }
+
+    #[test]
+    fn four_player_slot_guards_and_hwid_specificity_work() {
+        use super::config::DriverMode;
+        use super::domain::ControllerType;
+        use super::drivers::GamepadDriverFactory;
+        use super::kbd_splitter::interception::hwid_match_score;
+        use super::kbd_splitter::keymap::{is_mapped_game_vk, VK_SPACE, VK_W};
+        use super::slots::SlotManager;
+
+        // Identical USB keyboards with distinct instance IDs must never collide.
+        let kbd_a = r"\\?\HID#VID_1A2C&PID_6004&MI_00#8&aaa&0&0000#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}";
+        let kbd_b = r"\\?\HID#VID_1A2C&PID_6004&MI_00#8&bbb&0&0000#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}";
+        let int_a = "HID\\VID_1A2C&PID_6004&REV_0110&MI_00\\8&aaa&0&0000\0";
+        assert!(hwid_match_score(kbd_a, int_a) >= 95);
+        assert_eq!(hwid_match_score(kbd_b, int_a), 0);
+        // Unmapped utility keys pass through to Windows.
+        assert!(is_mapped_game_vk(VK_W));
+        assert!(is_mapped_game_vk(VK_SPACE));
+        assert!(!is_mapped_game_vk(0x1B)); // Esc
+        assert!(!is_mapped_game_vk(0x5B)); // Win
+        assert!(!is_mapped_game_vk(0x74)); // F5
+
+        // Stale WebSocket close must never drop a newer connection for the same phone.
+        let factory = Arc::new(GamepadDriverFactory::new(DriverMode::Noop));
+        let mgr = SlotManager::new(factory, 4, 12.0);
+        let p1 = mgr
+            .claim_slot_with_conn("kbd-1", None, "Built-in", "xbox-standard", ControllerType::Xbox360, Some(1), false)
+            .expect("kbd1");
+        mgr.claim_slot_with_conn("kbd-2", None, "USB", "xbox-standard", ControllerType::Xbox360, Some(2), false)
+            .expect("kbd2");
+        let ph1 = mgr
+            .claim_slot_with_conn("phone-1", Some("conn-old"), "Phone 1", "xbox-standard", ControllerType::Xbox360, None, true)
+            .expect("phone1");
+        let ph2 = mgr
+            .claim_slot_with_conn("phone-2", Some("conn-2"), "Phone 2", "xbox-standard", ControllerType::Xbox360, None, true)
+            .expect("phone2");
+        assert_eq!((p1.slot, ph1.slot, ph2.slot), (1, 3, 4));
+        // Reconnect phone-1 with a new conn_id; closing conn-old must be ignored.
+        mgr.claim_slot_with_conn("phone-1", Some("conn-new"), "Phone 1", "xbox-standard", ControllerType::Xbox360, None, true)
+            .expect("phone1 reconnect");
+        assert!(!mgr.mark_disconnected_if_conn(3, "phone-1", Some("conn-old")));
+        assert!(mgr.mark_disconnected_if_conn(3, "phone-1", Some("conn-new")));
+        // Reserving P1 fails cleanly when all 4 seats are occupied (prevents phantom 5th XInput pad).
+        assert!(mgr.set_reserve_p1(true).is_err());
+        let _ = mgr.release_slot(4);
+        let (_, moved) = mgr.set_reserve_p1(true).expect("reserve p1 moves kbd-1 to free slot");
+        assert_eq!(moved, Some((1, 4)));
+        assert_eq!(mgr.get_slot_for_client("kbd-1"), Some(4));
     }
 }

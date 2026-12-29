@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Keyboard, RefreshCw, ShieldAlert, Unlock } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -18,6 +18,7 @@ interface KeyboardAssignment {
   controllerType: ControllerType;
   clientId: string;
   seq: number;
+  interceptionMatched?: boolean;
 }
 
 interface SplitterStatus {
@@ -47,11 +48,12 @@ const KEYMAP_LEGEND = [
 export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
   const [status, setStatus] = useState<SplitterStatus | null>(null);
   const [selectedDevice, setSelectedDevice] = useState("");
-  const [selectedSlot, setSelectedSlot] = useState(2);
+  const [selectedSlot, setSelectedSlot] = useState(1);
   const [selectedType, setSelectedType] = useState<ControllerType>("xbox360");
   const [busy, setBusy] = useState(false);
   const [installNotice, setInstallNotice] = useState<string | null>(null);
   const [confirmInstall, setConfirmInstall] = useState(false);
+  const lastAppliedIdentifyRef = useRef<string | null>(null);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -59,15 +61,21 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
       if (!res.ok) return;
       const data = (await res.json()) as SplitterStatus;
       setStatus(data);
-      if (data.lastIdentifiedId) {
+      // Only auto-select a newly detected keyboard once; never yank the dropdown back during polling.
+      if (data.lastIdentifiedId && data.lastIdentifiedId !== lastAppliedIdentifyRef.current) {
+        lastAppliedIdentifyRef.current = data.lastIdentifiedId;
         setSelectedDevice(data.lastIdentifiedId);
-      } else if (data.devices.length > 0 && !data.devices.some((d) => d.id === selectedDevice)) {
-        setSelectedDevice(data.devices[data.devices.length - 1]?.id ?? "");
+      } else {
+        setSelectedDevice((prev) =>
+          prev && data.devices.some((d) => d.id === prev)
+            ? prev
+            : (data.devices[data.devices.length - 1]?.id ?? ""),
+        );
       }
     } catch {
       // Host restarting or offline; ignore silently.
     }
-  }, [selectedDevice]);
+  }, []);
 
   useEffect(() => {
     void loadStatus();
@@ -83,6 +91,7 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
 
   const handleIdentify = async () => {
     setBusy(true);
+    lastAppliedIdentifyRef.current = null;
     try {
       const res = await fetch("/api/keyboard-splitter/identify", { method: "POST" });
       if (res.ok) setStatus((await res.json()) as SplitterStatus);
@@ -112,6 +121,9 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
       const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || data.ok === false) {
         onError(data.error ?? "Failed assigning keyboard.");
+      } else {
+        lastAppliedIdentifyRef.current = null;
+        if (selectedSlot < 4) setSelectedSlot(selectedSlot + 1);
       }
       await loadStatus();
     } catch {
@@ -215,8 +227,9 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
       </div>
 
       <p className="text-(length:--text-xs) leading-relaxed text-(--text-secondary)">
-        Map a second physical keyboard into a virtual Xbox 360 or DS4 slot using the same WASD
-        controls. Panic unlock:{" "}
+        4 players (2 keyboards + 2 phones): keep <strong>Force Phone P2</strong> off, map Built-in
+        to <strong>P1</strong> and External to <strong>P2</strong>, then pair both phones (P3 &amp;
+        P4). Unmapped keys (Esc, Win, Alt+Tab) pass through. Panic unlock:{" "}
         <span className="font-mono text-(--text-primary)">
           {status?.panicHotkey ?? "Ctrl+Alt+Shift+K"}
         </span>
@@ -320,6 +333,7 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
           onChange={(e) => setSelectedSlot(Number(e.target.value))}
           className="h-9 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-2 font-mono text-(length:--text-xs) text-(--text-primary) outline-none sm:col-span-2"
         >
+          <option value={1}>P1</option>
           <option value={2}>P2</option>
           <option value={3}>P3</option>
           <option value={4}>P4</option>
@@ -358,9 +372,18 @@ export function KeyboardSplitterCard({ onError }: KeyboardSplitterCardProps) {
               key={item.deviceId}
               className="flex min-w-0 items-center justify-between gap-2 rounded-[2px] border border-(--border-subtle) bg-(--bg-well) px-3 py-1.5 text-(length:--text-xs)"
             >
-              <span className="min-w-0 truncate font-mono text-(--text-primary)">
-                P{item.slot} · {item.deviceName} ({item.controllerType === "ds4" ? "DS4" : "X360"}) ·{" "}
-                <span className="text-(--text-muted)">{item.seq} keys</span>
+              <span className="flex min-w-0 items-center gap-2 font-mono text-(--text-primary)">
+                <span className="truncate">
+                  P{item.slot} · {item.deviceName} ({item.controllerType === "ds4" ? "DS4" : item.controllerType === "kbm" ? "KBM" : "X360"}) ·{" "}
+                  <span className="text-(--text-muted)">{item.seq} keys</span>
+                </span>
+                <Badge tone={status?.blockingActive && item.interceptionMatched ? "success" : "neutral"}>
+                  {status?.blockingActive
+                    ? item.interceptionMatched
+                      ? "Blocked"
+                      : "Press key"
+                    : "Raw"}
+                </Badge>
               </span>
               <button
                 type="button"

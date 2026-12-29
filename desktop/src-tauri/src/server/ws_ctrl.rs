@@ -124,8 +124,9 @@ async fn handle_controller_ws(mut socket: WebSocket, state: Arc<AppState>) {
                         } else {
                             chosen_profile.controller_type
                         });
-                        let slot = match state.slot_manager.claim_slot(
+                        let slot = match state.slot_manager.claim_slot_with_conn(
                             &cid,
+                            Some(&conn_id),
                             &label,
                             &chosen_profile.id,
                             chosen_type,
@@ -239,11 +240,12 @@ async fn handle_controller_ws(mut socket: WebSocket, state: Arc<AppState>) {
 
     if let (Some(sn), Some(cid)) = (slot_num, client_id) {
         state.hub.unregister_client(&cid, &conn_id).await;
-        if let Some(cur) = state.slot_manager.get_slot_for_client(&cid) {
-            state.slot_manager.mark_disconnected(cur, &cid);
-        } else {
-            state.slot_manager.mark_disconnected(sn, &cid);
+        let target = state.slot_manager.get_slot_for_client(&cid).unwrap_or(sn);
+        if state
+            .slot_manager
+            .mark_disconnected_if_conn(target, &cid, Some(&conn_id))
+        {
+            state.notify_state_change(false).await;
         }
-        state.notify_state_change(false).await;
     }
 }

@@ -155,7 +155,7 @@ export function HostDashboard({ onOpenPad }: HostDashboardProps) {
             </Badge>
             <Badge tone="neutral" className="font-mono">
               <Radio className="h-3 w-3" strokeWidth={1.5} />
-              {snapshot?.version ? `v${snapshot.version}` : "v0.3.5"}
+              {snapshot?.version ? `v${snapshot.version}` : "v0.3.6"}
             </Badge>
           </div>
         </header>

@@ -19,6 +19,7 @@ struct Seat {
     reserved: bool,
     follow_auto: bool,
     client_id: Option<String>,
+    conn_id: Option<String>,
     client_label: Option<String>,
     gamepad: Option<Box<dyn VirtualGamepad>>,
     active_buttons: Vec<ButtonName>,
@@ -38,6 +39,7 @@ impl Seat {
             reserved: false,
             follow_auto: true,
             client_id: None,
+            conn_id: None,
             client_label: None,
             gamepad: None,
             active_buttons: Vec::new(),
@@ -53,6 +55,7 @@ impl Seat {
         self.status = SlotStatus::Empty;
         self.reserved = false;
         self.client_id = None;
+        self.conn_id = None;
         self.client_label = None;
         self.last_input_at = None;
         self.last_seen_at = None;
@@ -73,6 +76,7 @@ impl Seat {
         std::mem::swap(&mut self.reserved, &mut other.reserved);
         std::mem::swap(&mut self.follow_auto, &mut other.follow_auto);
         std::mem::swap(&mut self.client_id, &mut other.client_id);
+        std::mem::swap(&mut self.conn_id, &mut other.conn_id);
         std::mem::swap(&mut self.client_label, &mut other.client_label);
         std::mem::swap(&mut self.gamepad, &mut other.gamepad);
         std::mem::swap(&mut self.active_buttons, &mut other.active_buttons);
@@ -106,7 +110,8 @@ pub struct SlotManager {
     factory: Arc<GamepadDriverFactory>,
     max_players: u8,
     heartbeat_timeout_secs: f64,
-    seats: Mutex<BTreeMap<u8, Seat>>,
+    // Per-seat mutexes ensure a slow HID write on one controller never stalls the other 3 players.
+    seats: BTreeMap<u8, Arc<Mutex<Seat>>>,
     rumble_handler: Mutex<Option<SeatRumbleHandler>>,
     started: Instant,
 }
@@ -120,13 +125,13 @@ impl SlotManager {
         let count = max_players.clamp(1, 4) as u8;
         let mut seats = BTreeMap::new();
         for n in 1..=count {
-            seats.insert(n, Seat::new(n));
+            seats.insert(n, Arc::new(Mutex::new(Seat::new(n))));
         }
         Self {
             factory,
             max_players: count,
             heartbeat_timeout_secs,
-            seats: Mutex::new(seats),
+            seats,
             rumble_handler: Mutex::new(None),
             started: Instant::now(),
         }
@@ -150,13 +155,27 @@ impl SlotManager {
         self.started.elapsed().as_secs_f64()
     }
 
-    pub fn snapshots(&self) -> Vec<SlotSnapshot> {
+    fn seat_arc(&self, slot: u8) -> Result<Arc<Mutex<Seat>>, String> {
         self.seats
-            .lock()
-            .map(|m| m.values().map(Seat::snapshot).collect())
-            .unwrap_or_default()
+            .get(&slot)
+            .cloned()
+            .ok_or_else(|| format!("Slot {slot} is outside 1..{}", self.max_players))
     }
 
+    fn lock_ordered_pair(&self, slot_a: u8, slot_b: u8) -> Result<(Arc<Mutex<Seat>>, Arc<Mutex<Seat>>), String> {
+        let a = self.seat_arc(slot_a)?;
+        let b = self.seat_arc(slot_b)?;
+        Ok((a, b))
+    }
+
+    pub fn snapshots(&self) -> Vec<SlotSnapshot> {
+        self.seats
+            .values()
+            .filter_map(|arc| arc.lock().ok().map(|s| s.snapshot()))
+            .collect()
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub fn claim_slot(
         &self,
         client_id: &str,
@@ -166,48 +185,76 @@ impl SlotManager {
         preferred_slot: Option<u8>,
         follow_auto: bool,
     ) -> Result<SlotSnapshot, String> {
+        self.claim_slot_with_conn(
+            client_id,
+            None,
+            label,
+            default_profile_id,
+            default_controller_type,
+            preferred_slot,
+            follow_auto,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn claim_slot_with_conn(
+        &self,
+        client_id: &str,
+        conn_id: Option<&str>,
+        label: &str,
+        default_profile_id: &str,
+        default_controller_type: ControllerType,
+        preferred_slot: Option<u8>,
+        follow_auto: bool,
+    ) -> Result<SlotSnapshot, String> {
         let now = Instant::now();
         let now_s = self.now_secs();
-        let mut seats = self.seats.lock().map_err(|_| "Slot lock poisoned".to_string())?;
 
-        if let Some(existing) = seats
-            .values_mut()
-            .find(|s| s.client_id.as_deref() == Some(client_id))
-        {
-            existing.status = SlotStatus::Connected;
-            existing.client_label = Some(label.to_string());
-            existing.last_seen_at = Some(now);
-            existing.last_seq = -1;
-            if existing.gamepad.is_none() {
-                let mut pad = self.factory.create(existing.controller_type);
-                self.attach_rumble(pad.as_mut(), client_id.to_string());
-                existing.gamepad = Some(pad);
+        // First reconnect existing client in place without replugging its ViGEm pad unnecessarily.
+        for arc in self.seats.values() {
+            let Ok(mut seat) = arc.lock() else { continue };
+            if seat.client_id.as_deref() == Some(client_id) {
+                seat.status = SlotStatus::Connected;
+                seat.conn_id = conn_id.map(str::to_string);
+                seat.client_label = Some(label.to_string());
+                seat.last_seen_at = Some(now);
+                seat.last_seq = -1;
+                if seat.gamepad.is_none() {
+                    let mut pad = self.factory.create(seat.controller_type);
+                    self.attach_rumble(pad.as_mut(), client_id.to_string());
+                    seat.gamepad = Some(pad);
+                }
+                return Ok(seat.snapshot());
             }
-            return Ok(existing.snapshot());
         }
 
-        let target_num = if let Some(pref) = preferred_slot {
-            let seat = seats
-                .get(&pref)
-                .ok_or_else(|| format!("Slot {pref} is outside 1..{}", self.max_players))?;
-            if seat.status != SlotStatus::Empty {
-                return Err(format!("Slot {pref} is already occupied."));
-            }
-            pref
+        let target_arc = if let Some(pref) = preferred_slot {
+            self.seat_arc(pref)?
         } else {
-            seats
-                .iter()
-                .find(|(_, s)| s.status == SlotStatus::Empty)
-                .map(|(n, _)| *n)
+            self.seats
+                .values()
+                .find(|arc| {
+                    arc.lock()
+                        .map(|s| s.status == SlotStatus::Empty)
+                        .unwrap_or(false)
+                })
+                .cloned()
                 .ok_or_else(|| "All controller slots are occupied.".to_string())?
         };
+
+        let mut seat = target_arc
+            .lock()
+            .map_err(|_| "Slot lock poisoned".to_string())?;
+        if seat.status != SlotStatus::Empty {
+            return Err(format!("Slot {} is already occupied.", seat.slot));
+        }
 
         let mut pad = self.factory.create(default_controller_type);
         self.attach_rumble(pad.as_mut(), client_id.to_string());
 
-        let seat = seats.get_mut(&target_num).ok_or("Missing slot")?;
         seat.status = SlotStatus::Connected;
         seat.client_id = Some(client_id.to_string());
+        seat.conn_id = conn_id.map(str::to_string);
         seat.client_label = Some(label.to_string());
         seat.profile_id = default_profile_id.to_string();
         seat.controller_type = default_controller_type;
@@ -221,29 +268,31 @@ impl SlotManager {
     }
 
     pub fn apply_input(&self, slot: u8, client_id: &str, seq: i64, state: &InputSnapshot) -> bool {
-        let Ok(mut seats) = self.seats.lock() else {
+        let Some(arc) = self.seats.get(&slot) else {
             return false;
         };
-        let Some(seat) = seats.get_mut(&slot) else {
+        let Ok(mut seat) = arc.lock() else {
             return false;
         };
         if seat.client_id.as_deref() != Some(client_id) || seq <= seat.last_seq {
             return false;
         }
-        let Some(pad) = seat.gamepad.as_mut() else {
+        if seat.gamepad.is_none() {
             return false;
-        };
+        }
         seat.last_seq = seq;
         seat.last_seen_at = Some(Instant::now());
         seat.last_input_at = Some(self.now_secs());
         seat.active_buttons = state.buttons.clone();
-        pad.apply_state(state);
+        if let Some(pad) = seat.gamepad.as_mut() {
+            pad.apply_state(state);
+        }
         true
     }
 
     pub fn touch(&self, slot: u8, client_id: &str) {
-        if let Ok(mut seats) = self.seats.lock() {
-            if let Some(seat) = seats.get_mut(&slot) {
+        if let Some(arc) = self.seats.get(&slot) {
+            if let Ok(mut seat) = arc.lock() {
                 if seat.client_id.as_deref() == Some(client_id) {
                     seat.last_seen_at = Some(Instant::now());
                 }
@@ -251,19 +300,38 @@ impl SlotManager {
         }
     }
 
-    pub fn mark_disconnected(&self, slot: u8, client_id: &str) {
-        if let Ok(mut seats) = self.seats.lock() {
-            if let Some(seat) = seats.get_mut(&slot) {
-                if seat.client_id.as_deref() == Some(client_id) {
-                    if let Some(pad) = &mut seat.gamepad {
-                        pad.reset();
-                    }
-                    seat.active_buttons.clear();
-                    seat.status = SlotStatus::Reconnecting;
-                    seat.last_seen_at = Some(Instant::now());
-                }
+    /// Ignores stale WebSocket closes when a newer connection already owns the client's slot.
+    pub fn mark_disconnected_if_conn(
+        &self,
+        slot: u8,
+        client_id: &str,
+        conn_id: Option<&str>,
+    ) -> bool {
+        let Some(arc) = self.seats.get(&slot) else {
+            return false;
+        };
+        let Ok(mut seat) = arc.lock() else {
+            return false;
+        };
+        if seat.client_id.as_deref() != Some(client_id) {
+            return false;
+        }
+        if let (Some(incoming), Some(current)) = (conn_id, seat.conn_id.as_deref()) {
+            if incoming != current {
+                return false;
             }
         }
+        if let Some(pad) = &mut seat.gamepad {
+            pad.reset();
+        }
+        seat.active_buttons.clear();
+        seat.status = SlotStatus::Reconnecting;
+        seat.last_seen_at = Some(Instant::now());
+        true
+    }
+
+    pub fn mark_disconnected(&self, slot: u8, client_id: &str) {
+        let _ = self.mark_disconnected_if_conn(slot, client_id, None);
     }
 
     pub fn configure_slot(
@@ -274,10 +342,8 @@ impl SlotManager {
         follow_auto: Option<bool>,
         color: Option<&str>,
     ) -> Result<SlotSnapshot, String> {
-        let mut seats = self.seats.lock().map_err(|_| "Slot lock poisoned".to_string())?;
-        let seat = seats
-            .get_mut(&slot)
-            .ok_or_else(|| format!("Slot {slot} is outside 1..{}", self.max_players))?;
+        let arc = self.seat_arc(slot)?;
+        let mut seat = arc.lock().map_err(|_| "Slot lock poisoned".to_string())?;
         if let Some(pid) = profile_id {
             seat.profile_id = pid.to_string();
         }
@@ -306,56 +372,59 @@ impl SlotManager {
         Ok(seat.snapshot())
     }
 
-    pub fn set_reserve_p1(&self, enabled: bool) -> Result<Vec<SlotSnapshot>, String> {
-        let mut seats = self.seats.lock().map_err(|_| "Slot lock poisoned".to_string())?;
-        let first_reserved = seats.get(&1).map(|s| s.reserved).unwrap_or(false);
-        let first_empty = seats
-            .get(&1)
-            .map(|s| s.status == SlotStatus::Empty)
-            .unwrap_or(true);
+    /// Returns updated snapshots plus an optional `(slot_a, slot_b)` swap pair so the
+    /// keyboard splitter can follow any seat moved out of P1.
+    pub fn set_reserve_p1(&self, enabled: bool) -> Result<(Vec<SlotSnapshot>, Option<(u8, u8)>), String> {
+        let first_arc = self.seat_arc(1)?;
+        let (first_reserved, first_empty) = {
+            let s = first_arc.lock().map_err(|_| "Slot lock poisoned".to_string())?;
+            (s.reserved, s.status == SlotStatus::Empty)
+        };
 
+        let mut moved_pair = None;
         if enabled {
             if first_reserved {
-                return Ok(seats.values().map(Seat::snapshot).collect());
+                return Ok((self.snapshots(), None));
             }
             if !first_empty {
-                let free_num = seats
+                let free_num = self
+                    .seats
                     .iter()
-                    .find(|(n, s)| **n > 1 && s.status == SlotStatus::Empty)
+                    .find(|(n, arc)| {
+                        **n > 1
+                            && arc
+                                .lock()
+                                .map(|s| s.status == SlotStatus::Empty)
+                                .unwrap_or(false)
+                    })
                     .map(|(n, _)| *n)
                     .ok_or_else(|| "No free slot available to move Player 1.".to_string())?;
-                if let (Some(mut s1), Some(mut sf)) = (seats.remove(&1), seats.remove(&free_num)) {
-                    s1.swap_fields(&mut sf);
-                    seats.insert(1, s1);
-                    seats.insert(free_num, sf);
-                }
+                self.swap_slots(1, free_num)?;
+                moved_pair = Some((1, free_num));
             }
-            if let Some(first) = seats.get_mut(&1) {
-                first.status = SlotStatus::Connected;
-                first.reserved = true;
-                first.follow_auto = false;
-                first.client_id = Some("__reserved_p1__".to_string());
-                first.client_label = Some("Reserved (Keyboard P1)".to_string());
-                first.controller_type = ControllerType::Xbox360;
-                first.profile_id = "xbox-standard".to_string();
-                first.gamepad = Some(self.factory.create(ControllerType::Xbox360));
-                first.last_seen_at = None;
-                first.last_input_at = None;
-            }
+            let mut first = first_arc.lock().map_err(|_| "Slot lock poisoned".to_string())?;
+            first.status = SlotStatus::Connected;
+            first.reserved = true;
+            first.follow_auto = false;
+            first.client_id = Some("__reserved_p1__".to_string());
+            first.conn_id = None;
+            first.client_label = Some("Reserved (Keyboard P1)".to_string());
+            first.controller_type = ControllerType::Xbox360;
+            first.profile_id = "xbox-standard".to_string();
+            first.gamepad = Some(self.factory.create(ControllerType::Xbox360));
+            first.last_seen_at = None;
+            first.last_input_at = None;
         } else if first_reserved {
-            if let Some(first) = seats.get_mut(&1) {
-                first.clear();
-            }
+            let mut first = first_arc.lock().map_err(|_| "Slot lock poisoned".to_string())?;
+            first.clear();
         }
-        Ok(seats.values().map(Seat::snapshot).collect())
+        Ok((self.snapshots(), moved_pair))
     }
 
     pub fn sync_auto_profile(&self, profile_id: &str, controller_type: ControllerType) -> bool {
-        let Ok(mut seats) = self.seats.lock() else {
-            return false;
-        };
         let mut changed = false;
-        for seat in seats.values_mut() {
+        for arc in self.seats.values() {
+            let Ok(mut seat) = arc.lock() else { continue };
             if seat.status == SlotStatus::Empty || seat.reserved || !seat.follow_auto {
                 continue;
             }
@@ -379,45 +448,44 @@ impl SlotManager {
     }
 
     pub fn swap_slots(&self, slot_a: u8, slot_b: u8) -> Result<Vec<SlotSnapshot>, String> {
-        let mut seats = self.seats.lock().map_err(|_| "Slot lock poisoned".to_string())?;
-        if !seats.contains_key(&slot_a) || !seats.contains_key(&slot_b) {
-            return Err(format!("Slots must be within 1..{}", self.max_players));
-        }
+        let (arc_a, arc_b) = self.lock_ordered_pair(slot_a, slot_b)?;
         if slot_a != slot_b {
-            if let (Some(mut a), Some(mut b)) = (seats.remove(&slot_a), seats.remove(&slot_b)) {
-                a.swap_fields(&mut b);
-                seats.insert(slot_a, a);
-                seats.insert(slot_b, b);
-            }
+            // Lock in ascending slot order to prevent deadlock under concurrent swaps.
+            let (first, second) = if slot_a < slot_b {
+                (arc_a, arc_b)
+            } else {
+                (arc_b, arc_a)
+            };
+            let mut a = first.lock().map_err(|_| "Slot lock poisoned".to_string())?;
+            let mut b = second.lock().map_err(|_| "Slot lock poisoned".to_string())?;
+            a.swap_fields(&mut b);
         }
-        Ok(seats.values().map(Seat::snapshot).collect())
+        Ok(self.snapshots())
     }
 
     pub fn release_slot(&self, slot: u8) -> Result<SlotSnapshot, String> {
-        let mut seats = self.seats.lock().map_err(|_| "Slot lock poisoned".to_string())?;
-        let seat = seats
-            .get_mut(&slot)
-            .ok_or_else(|| format!("Slot {slot} is outside 1..{}", self.max_players))?;
+        let arc = self.seat_arc(slot)?;
+        let mut seat = arc.lock().map_err(|_| "Slot lock poisoned".to_string())?;
         seat.clear();
         Ok(seat.snapshot())
     }
 
     pub fn get_slot_for_client(&self, client_id: &str) -> Option<u8> {
-        self.seats
-            .lock()
-            .ok()?
-            .iter()
-            .find(|(_, s)| s.client_id.as_deref() == Some(client_id))
-            .map(|(n, _)| *n)
+        for (slot, arc) in &self.seats {
+            if let Ok(seat) = arc.lock() {
+                if seat.client_id.as_deref() == Some(client_id) {
+                    return Some(*slot);
+                }
+            }
+        }
+        None
     }
 
     pub fn sweep_expired(&self) -> Vec<u8> {
-        let Ok(mut seats) = self.seats.lock() else {
-            return Vec::new();
-        };
         let now = Instant::now();
         let mut expired = Vec::new();
-        for (slot, seat) in seats.iter_mut() {
+        for (slot, arc) in &self.seats {
+            let Ok(mut seat) = arc.lock() else { continue };
             if seat.status == SlotStatus::Empty || seat.reserved {
                 continue;
             }
@@ -440,8 +508,8 @@ impl SlotManager {
     }
 
     pub fn shutdown(&self) {
-        if let Ok(mut seats) = self.seats.lock() {
-            for seat in seats.values_mut() {
+        for arc in self.seats.values() {
+            if let Ok(mut seat) = arc.lock() {
                 seat.clear();
             }
         }

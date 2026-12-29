@@ -47,6 +47,7 @@ export function SlotList({ slots, profiles, onError }: SlotListProps) {
           <Button
             variant={isReserved ? "primary" : "ghost"}
             size="sm"
+            title="Leave OFF when mapping 2 keyboards to P1 and P2 so all 4 XInput slots stay available"
             onClick={() => void run(() => setReserveP1(!isReserved))}
           >
             <Shield className="h-3.5 w-3.5" strokeWidth={1.5} />

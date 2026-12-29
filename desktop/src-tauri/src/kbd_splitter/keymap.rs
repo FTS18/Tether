@@ -42,6 +42,34 @@ fn normalize_vk(vk: u16) -> u16 {
     }
 }
 
+/// Returns true only for keys actively mapped to the virtual gamepad so Esc, Win,
+/// F-keys, Alt+Tab, and Ctrl shortcuts stay usable even when all keyboards are mapped.
+pub fn is_mapped_game_vk(vk: u16) -> bool {
+    matches!(
+        normalize_vk(vk),
+        VK_W | VK_A
+            | VK_S
+            | VK_D
+            | VK_UP
+            | VK_DOWN
+            | VK_LEFT
+            | VK_RIGHT
+            | VK_J
+            | VK_K
+            | VK_L
+            | VK_I
+            | VK_Q
+            | VK_E
+            | VK_C
+            | VK_V
+            | VK_SHIFT
+            | VK_SPACE
+            | VK_RETURN
+            | VK_TAB
+            | VK_BACK
+    )
+}
+
 #[derive(Default, Clone)]
 pub struct KeyboardState {
     pressed: HashSet<u16>,

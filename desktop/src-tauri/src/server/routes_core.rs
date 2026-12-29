@@ -211,7 +211,10 @@ async fn reserve_p1(
     Json(body): Json<ReserveP1Req>,
 ) -> impl IntoResponse {
     match state.slot_manager.set_reserve_p1(body.enabled) {
-        Ok(slots) => {
+        Ok((slots, moved_pair)) => {
+            if let Some((slot_a, slot_b)) = moved_pair {
+                state.kbd_splitter.on_slots_swapped(slot_a, slot_b);
+            }
             state.notify_state_change(true).await;
             (
                 StatusCode::OK,
